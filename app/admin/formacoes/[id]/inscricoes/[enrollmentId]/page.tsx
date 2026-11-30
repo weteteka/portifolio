@@ -1,19 +1,22 @@
 import { notFound, redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, hasAnyUser } from "@/lib/auth";
 import { coursesService } from "@/modules/courses/service";
 import { CourseValidationError } from "@/modules/courses/validators";
 import { EnrollmentDetailClient } from "./EnrollmentDetailClient";
 
-export const dynamic = "force-dynamic";
-export const fetchCache = "force-no-store";
+export const instant = false;
 
 export default async function EnrollmentDetailPage({
   params,
 }: {
   params: Promise<{ id: string; enrollmentId: string }>;
 }) {
-  const user = await getSessionUser();
-  if (!user) {
+  if (!(await hasAnyUser())) {
+    redirect("/admin/setup");
+  }
+
+  const session = await getSessionUser();
+  if (!session) {
     redirect("/admin/login");
   }
 
@@ -23,7 +26,7 @@ export default async function EnrollmentDetailPage({
   try {
     course = await coursesService.getAdminCourse(id);
   } catch (error) {
-    if (error instanceof CourseValidationError && error.status === 404) {
+    if (error instanceof CourseValidationError && error.statusCode === 404) {
       notFound();
     }
     throw error;
@@ -38,7 +41,11 @@ export default async function EnrollmentDetailPage({
     <EnrollmentDetailClient
       course={course}
       initialEnrollment={enrollment}
-      user={user}
+      user={{
+        id: session.userId,
+        email: session.email,
+        name: session.name,
+      }}
     />
   );
 }

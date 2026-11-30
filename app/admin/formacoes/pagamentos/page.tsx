@@ -1,16 +1,28 @@
 import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, hasAnyUser } from "@/lib/auth";
 import { coursesService } from "@/modules/courses/service";
 import { PaymentMethodsClient } from "./PaymentMethodsClient";
 
-export const dynamic = "force-dynamic";
-export const fetchCache = "force-no-store";
+export const instant = false;
 
 export default async function PaymentMethodsPage() {
-  const user = await getSessionUser();
-  if (!user) redirect("/admin/login");
+  if (!(await hasAnyUser())) {
+    redirect("/admin/setup");
+  }
+
+  const session = await getSessionUser();
+  if (!session) redirect("/admin/login");
 
   const methods = await coursesService.listPaymentMethods();
 
-  return <PaymentMethodsClient initialMethods={methods} user={user} />;
+  return (
+    <PaymentMethodsClient
+      initialMethods={methods}
+      user={{
+        id: session.userId,
+        email: session.email,
+        name: session.name,
+      }}
+    />
+  );
 }
