@@ -1,5 +1,10 @@
 import { coursesRepository } from "./repository";
 import {
+  notifyEnrollmentCreated,
+  notifyEnrollmentReviewed,
+} from "./notifications";
+import {
+  COURSE_LEVEL_LABELS,
   CourseDTO,
   CourseEnrollmentDTO,
   CourseLevel,
@@ -128,8 +133,9 @@ export const coursesService = {
       throw new CourseValidationError("Inscrição não encontrada.", 404);
     }
 
+    const course = await coursesRepository.findRawById(existing.courseId);
+
     if (status === "APPROVED" && existing.status !== "APPROVED") {
-      const course = await coursesRepository.findRawById(existing.courseId);
       if (course && course.maxStudents !== null) {
         const approvedCount = await coursesRepository.countApprovedEnrollments(
           existing.courseId
@@ -143,7 +149,29 @@ export const coursesService = {
       }
     }
 
-    return coursesRepository.updateEnrollmentStatus(enrollmentId, status);
+    const updated = await coursesRepository.updateEnrollmentStatus(
+      enrollmentId,
+      status
+    );
+
+    if (course && status !== existing.status) {
+      const level = course.level as CourseLevel;
+      await notifyEnrollmentReviewed(
+        {
+          name: course.name,
+          slug: course.slug,
+          level,
+          levelLabel: COURSE_LEVEL_LABELS[level],
+          modality: course.modality,
+          location: course.location,
+          schedule: course.schedule,
+          startDate: course.startDate ? course.startDate.toISOString() : null,
+        },
+        updated
+      );
+    }
+
+    return updated;
   },
 
   // ---- Public API operations ----
@@ -208,6 +236,12 @@ export const coursesService = {
       );
     }
 
-    return coursesRepository.createEnrollment(course.id, input);
+    const created = await coursesRepository.createEnrollment(course.id, input);
+    await notifyEnrollmentCreated(
+      course,
+      created,
+      process.env.COURSES_ADMIN_NOTIFY_EMAIL || null
+    );
+    return created;
   },
 };
