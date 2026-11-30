@@ -18,6 +18,7 @@ import {
   Check,
   CheckCircle,
   Clock,
+  CreditCard,
   Edit,
   GraduationCap,
   Image as ImageIcon,
@@ -536,6 +537,14 @@ export function CoursesAdminClient({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <Link
+            href="/admin/formacoes/pagamentos"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200 border border-zinc-700 transition-all"
+          >
+            <CreditCard className="w-4 h-4 text-emerald-400" />
+            <span className="hidden sm:inline">Pagamentos</span>
+          </Link>
+
           <button
             type="button"
             onClick={openCreateModal}

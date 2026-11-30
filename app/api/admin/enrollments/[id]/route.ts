@@ -27,7 +27,11 @@ export async function PATCH(
     }
 
     const { id } = await context.params;
-    const enrollment = await coursesService.reviewEnrollment(id, body.status);
+    const reviewMessage =
+      typeof body.reviewMessage === "string" && body.reviewMessage.trim()
+        ? body.reviewMessage.trim()
+        : null;
+    const enrollment = await coursesService.reviewEnrollment(id, body.status, reviewMessage);
     return NextResponse.json({ enrollment });
   } catch (error) {
     return handleCourseApiError(error);

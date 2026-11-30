@@ -4,7 +4,9 @@ import {
   CreateCourseInput,
   CreateEnrollmentInput,
   EnrollmentStatus,
+  PaymentMethodType,
   UpdateCourseInput,
+  UpsertPaymentMethodInput,
 } from "./types";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -425,4 +427,89 @@ export function assertEnrollmentStatus(value: unknown): EnrollmentStatus {
     return value;
   }
   throw new CourseValidationError("Status inválido. Use 'PENDING', 'APPROVED' ou 'REJECTED'.");
+}
+
+// ---- Phone & IBAN validation ----
+
+/** Normalizes Angola phone format 9xxxxxxxx (9 digits, starts with 9) */
+export function validatePhone(raw: string): string {
+  const digits = raw.replace(/\s/g, "");
+  if (!/^9\d{8}$/.test(digits)) {
+    throw new CourseValidationError(
+      "Telefone inválido. Use o formato 9xx xxx xxx (começando em 9, 9 dígitos)."
+    );
+  }
+  // Return formatted: 9xx xxx xxx
+  return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+}
+
+/** IBAN format: xxxx xxxx xxxx xxxx xxxx x (21 characters) */
+export function validateIBAN(raw: string): string {
+  const stripped = raw.replace(/\s/g, "").toUpperCase();
+  if (!/^[A-Z0-9]{21}$/.test(stripped)) {
+    throw new CourseValidationError(
+      "IBAN inválido. Use o formato xxxx xxxx xxxx xxxx xxxx x (21 caracteres)."
+    );
+  }
+  return stripped.replace(/(.{4})(?=.)/g, "$1 ").trim();
+}
+
+const PAYMENT_METHOD_TYPES: PaymentMethodType[] = [
+  "EXPRESS",
+  "UNITEL_MONEY",
+  "IBAN",
+];
+
+export function validatePaymentMethodInput(
+  raw: Record<string, unknown>
+): UpsertPaymentMethodInput {
+  const type = raw.type as string;
+  if (!PAYMENT_METHOD_TYPES.includes(type as PaymentMethodType)) {
+    throw new CourseValidationError(
+      "Tipo de método de pagamento inválido. Use 'EXPRESS', 'UNITEL_MONEY' ou 'IBAN'."
+    );
+  }
+
+  const label =
+    typeof raw.label === "string" && raw.label.trim()
+      ? raw.label.trim().slice(0, 100)
+      : "";
+  if (!label) {
+    throw new CourseValidationError("O nome/label do método de pagamento é obrigatório.");
+  }
+
+  const result: UpsertPaymentMethodInput = {
+    type: type as PaymentMethodType,
+    label,
+    active: raw.active === undefined ? true : Boolean(raw.active),
+    position: typeof raw.position === "number" ? raw.position : 0,
+  };
+
+  if (type === "EXPRESS" || type === "UNITEL_MONEY") {
+    if (!raw.phone || typeof raw.phone !== "string" || !raw.phone.trim()) {
+      throw new CourseValidationError(
+        `O número de telefone é obrigatório para ${type === "EXPRESS" ? "Express" : "Unitel Money"}.`
+      );
+    }
+    result.phone = validatePhone(raw.phone.trim());
+    result.iban = null;
+    result.holderName = null;
+  } else if (type === "IBAN") {
+    if (!raw.iban || typeof raw.iban !== "string" || !raw.iban.trim()) {
+      throw new CourseValidationError("O IBAN é obrigatório.");
+    }
+    result.iban = validateIBAN(raw.iban.trim());
+
+    if (
+      !raw.holderName ||
+      typeof raw.holderName !== "string" ||
+      !raw.holderName.trim()
+    ) {
+      throw new CourseValidationError("O nome do titular é obrigatório para IBAN.");
+    }
+    result.holderName = raw.holderName.trim().slice(0, 200);
+    result.phone = null;
+  }
+
+  return result;
 }

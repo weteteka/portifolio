@@ -4,26 +4,21 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  CourseEnrollmentDTO,
   CourseWithEnrollmentsDTO,
   ENROLLMENT_STATUS_LABELS,
   EnrollmentStatus,
 } from "@/modules/courses/types";
 import {
-  AlertCircle,
   ArrowLeft,
   Calendar,
-  Check,
-  CheckCircle,
   Clock,
+  Eye,
   GraduationCap,
-  Loader2,
   LogOut,
   Mail,
   MapPin,
   Phone,
   Users,
-  X,
 } from "lucide-react";
 
 interface CourseDetailClientProps {
@@ -49,18 +44,8 @@ export function CourseDetailClient({
   user,
 }: CourseDetailClientProps) {
   const router = useRouter();
-  const [course, setCourse] = useState<CourseWithEnrollmentsDTO>(initialCourse);
+  const [course] = useState<CourseWithEnrollmentsDTO>(initialCourse);
   const [filter, setFilter] = useState<StatusFilter>("ALL");
-  const [updatingId, setUpdatingId] = useState<string | null>(null);
-  const [message, setMessage] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
-
-  const showNotification = (type: "success" | "error", text: string) => {
-    setMessage({ type, text });
-    setTimeout(() => setMessage(null), 4000);
-  };
 
   const counts = useMemo(() => {
     const list = course.enrollments;
@@ -76,48 +61,6 @@ export function CourseDetailClient({
     if (filter === "ALL") return course.enrollments;
     return course.enrollments.filter((e) => e.status === filter);
   }, [course.enrollments, filter]);
-
-  const handleReview = async (
-    enrollmentId: string,
-    status: "APPROVED" | "REJECTED"
-  ) => {
-    setUpdatingId(enrollmentId);
-    try {
-      const res = await fetch(`/api/admin/enrollments/${enrollmentId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
-      });
-
-      const result = await res.json();
-      if (!res.ok) {
-        throw new Error(result.error || "Erro ao atualizar inscrição.");
-      }
-
-      const updated = result.enrollment as CourseEnrollmentDTO;
-      setCourse((prev) => ({
-        ...prev,
-        enrollments: prev.enrollments.map((item) =>
-          item.id === enrollmentId ? updated : item
-        ),
-      }));
-
-      showNotification(
-        "success",
-        status === "APPROVED"
-          ? "Inscrição aprovada com sucesso!"
-          : "Inscrição recusada."
-      );
-      router.refresh();
-    } catch (err) {
-      showNotification(
-        "error",
-        err instanceof Error ? err.message : "Erro ao atualizar inscrição."
-      );
-    } finally {
-      setUpdatingId(null);
-    }
-  };
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -169,23 +112,6 @@ export function CourseDetailClient({
           <span className="hidden sm:inline">Sair</span>
         </button>
       </header>
-
-      {message && (
-        <div
-          className={`fixed bottom-5 right-5 left-5 sm:left-auto z-50 p-4 rounded-2xl shadow-2xl flex items-center gap-3 text-xs sm:text-sm ${
-            message.type === "success"
-              ? "bg-emerald-950 border border-emerald-700 text-emerald-200"
-              : "bg-red-950 border border-red-700 text-red-200"
-          }`}
-        >
-          {message.type === "success" ? (
-            <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
-          ) : (
-            <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
-          )}
-          <span>{message.text}</span>
-        </div>
-      )}
 
       <main className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
         {/* Course Details Card */}
@@ -374,59 +300,25 @@ export function CourseDetailClient({
                         <Mail className="w-3.5 h-3.5 text-zinc-500" />
                         {enrollment.studentEmail}
                       </span>
-                      {enrollment.studentPhone && (
-                        <span className="inline-flex items-center gap-1.5">
-                          <Phone className="w-3.5 h-3.5 text-zinc-500" />
-                          {enrollment.studentPhone}
-                        </span>
-                      )}
+                      <span className="inline-flex items-center gap-1.5">
+                        <Phone className="w-3.5 h-3.5 text-zinc-500" />
+                        {enrollment.studentPhone || "—"}
+                      </span>
                       <span>
                         Inscrito em{" "}
                         {new Date(enrollment.createdAt).toLocaleString("pt-PT")}
                       </span>
                     </div>
-
-                    {enrollment.notes && (
-                      <p className="text-xs text-zinc-300 bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 mt-1">
-                        {enrollment.notes}
-                      </p>
-                    )}
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      disabled={
-                        updatingId === enrollment.id ||
-                        enrollment.status === "APPROVED"
-                      }
-                      onClick={() => handleReview(enrollment.id, "APPROVED")}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors"
+                    <Link
+                      href={`/admin/formacoes/${course.id}/inscricoes/${enrollment.id}`}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-100 border border-zinc-700 transition-colors"
                     >
-                      {updatingId === enrollment.id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Check className="w-3.5 h-3.5" />
-                      )}
-                      <span>Aprovar</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={
-                        updatingId === enrollment.id ||
-                        enrollment.status === "REJECTED"
-                      }
-                      onClick={() => handleReview(enrollment.id, "REJECTED")}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 disabled:opacity-40 text-red-300 border border-red-500/30 text-xs font-semibold transition-colors"
-                    >
-                      {updatingId === enrollment.id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <X className="w-3.5 h-3.5" />
-                      )}
-                      <span>Recusar</span>
-                    </button>
+                      <Eye className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Ver Detalhes</span>
+                    </Link>
                   </div>
                 </div>
               ))}

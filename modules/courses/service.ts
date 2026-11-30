@@ -12,13 +12,16 @@ import {
   CourseWithEnrollmentsDTO,
   EnrollmentStatus,
   GroupedCourses,
+  PaymentMethodDTO,
   PublicCourseDTO,
+  UpsertPaymentMethodInput,
 } from "./types";
 import {
   assertEnrollmentStatus,
   CourseValidationError,
   validateCreateCourseInput,
   validateEnrollmentInput,
+  validatePaymentMethodInput,
   validateUpdateCourseInput,
 } from "./validators";
 
@@ -125,7 +128,8 @@ export const coursesService = {
 
   async reviewEnrollment(
     enrollmentId: string,
-    rawStatus: unknown
+    rawStatus: unknown,
+    reviewMessage?: string | null
   ): Promise<CourseEnrollmentDTO> {
     const status: EnrollmentStatus = assertEnrollmentStatus(rawStatus);
     const existing = await coursesRepository.findEnrollmentById(enrollmentId);
@@ -151,10 +155,15 @@ export const coursesService = {
 
     const updated = await coursesRepository.updateEnrollmentStatus(
       enrollmentId,
-      status
+      status,
+      reviewMessage
     );
 
-    if (course && status !== existing.status) {
+    if (
+      course &&
+      status !== "PENDING" &&
+      (status !== existing.status || Boolean(reviewMessage?.trim()))
+    ) {
       const level = course.level as CourseLevel;
       await notifyEnrollmentReviewed(
         {
@@ -167,7 +176,8 @@ export const coursesService = {
           schedule: course.schedule,
           startDate: course.startDate ? course.startDate.toISOString() : null,
         },
-        updated
+        updated,
+        reviewMessage ?? null
       );
     }
 
@@ -243,5 +253,22 @@ export const coursesService = {
       process.env.COURSES_ADMIN_NOTIFY_EMAIL || null
     );
     return created;
+  },
+
+  // ---- Payment Methods ----
+
+  async listPaymentMethods(): Promise<PaymentMethodDTO[]> {
+    return coursesRepository.findAllPaymentMethods();
+  },
+
+  async upsertPaymentMethod(
+    rawInput: Record<string, unknown>
+  ): Promise<PaymentMethodDTO> {
+    const input: UpsertPaymentMethodInput = validatePaymentMethodInput(rawInput);
+    return coursesRepository.upsertPaymentMethod(input);
+  },
+
+  async deletePaymentMethod(id: string): Promise<void> {
+    return coursesRepository.deletePaymentMethod(id);
   },
 };

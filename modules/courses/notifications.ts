@@ -225,7 +225,8 @@ export async function notifyEnrollmentCreated(
 
 export async function notifyEnrollmentReviewed(
   course: CourseSummaryForNotification & { level?: CourseLevel },
-  enrollment: CourseEnrollmentDTO
+  enrollment: CourseEnrollmentDTO,
+  reviewMessage?: string | null
 ): Promise<{ emailSent: boolean; whatsappSent: boolean }> {
   if (enrollment.status === "PENDING") {
     return { emailSent: false, whatsappSent: false };
@@ -235,6 +236,13 @@ export async function notifyEnrollmentReviewed(
   const tasks: Promise<unknown>[] = [];
   let emailSent = false;
   let whatsappSent = false;
+
+  const customMsgHtml = reviewMessage?.trim()
+    ? `<p><strong>Mensagem:</strong> ${escapeHtml(reviewMessage.trim())}</p>`
+    : "";
+  const customMsgText = reviewMessage?.trim()
+    ? `\nMensagem: ${reviewMessage.trim()}`
+    : "";
 
   if (isBrevoReady()) {
     const safeStudent = escapeHtml(enrollment.studentName);
@@ -249,11 +257,13 @@ export async function notifyEnrollmentReviewed(
           `<p>A sua inscrição na formação <strong>${safeCourse}</strong> foi <strong>APROVADA</strong>!</p>`,
           `<p><strong>Local / Modalidade:</strong> ${escapeHtml(course.modality)} — ${escapeHtml(course.location)}<br />`,
           `<strong>Horário:</strong> ${escapeHtml(course.schedule)}</p>`,
+          customMsgHtml,
           `<p>Nos vemos nas aulas!</p>`,
         ].join("")
       : [
           `<p>Olá <strong>${safeStudent}</strong>,</p>`,
           `<p>Infelizmente a sua inscrição na formação <strong>${safeCourse}</strong> não foi aprovada desta vez.</p>`,
+          customMsgHtml,
           `<p>Agradecemos o seu interesse e esperamos vê-lo em próximas turmas.</p>`,
         ].join("");
 
@@ -264,6 +274,7 @@ export async function notifyEnrollmentReviewed(
           `A sua inscrição na formação "${course.name}" foi APROVADA!`,
           `Local / Modalidade: ${course.modality} — ${course.location}`,
           `Horário: ${course.schedule}`,
+          customMsgText,
           "",
           "Nos vemos nas aulas!",
         ].join("\n")
@@ -271,6 +282,7 @@ export async function notifyEnrollmentReviewed(
           `Olá ${enrollment.studentName},`,
           "",
           `Infelizmente a sua inscrição na formação "${course.name}" não foi aprovada desta vez.`,
+          customMsgText,
           "Agradecemos o seu interesse e esperamos vê-lo em próximas turmas.",
         ].join("\n");
 
@@ -293,11 +305,17 @@ export async function notifyEnrollmentReviewed(
           `Sua inscrição na formação *${course.name}* foi *APROVADA*!`,
           `Local: ${course.modality} - ${course.location}`,
           `Horário: ${course.schedule}`,
-        ].join("\n")
+          customMsgText ? `\n${customMsgText.trim()}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n")
       : [
           `Olá ${enrollment.studentName},`,
           `Sua inscrição na formação *${course.name}* não foi aprovada desta vez. Agradecemos o interesse!`,
-        ].join("\n");
+          customMsgText ? `\n${customMsgText.trim()}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n");
 
     tasks.push(
       sendWhatsAppNotification(enrollment.studentPhone, waText).then((ok) => {

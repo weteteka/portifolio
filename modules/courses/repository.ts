@@ -12,8 +12,11 @@ import {
   CreateEnrollmentInput,
   EnrollmentCounts,
   EnrollmentStatus,
+  PaymentMethodDTO,
+  PaymentMethodType,
   PublicCourseDTO,
   UpdateCourseInput,
+  UpsertPaymentMethodInput,
 } from "./types";
 import { calculateFinalPrice } from "./validators";
 
@@ -153,6 +156,8 @@ export function mapEnrollmentToDTO(
     notes: enrollment.notes,
     status: enrollment.status as EnrollmentStatus,
     reviewedAt: enrollment.reviewedAt ? enrollment.reviewedAt.toISOString() : null,
+    reviewMessage: (enrollment as unknown as { reviewMessage?: string | null }).reviewMessage ?? null,
+    proofUrl: (enrollment as unknown as { proofUrl?: string | null }).proofUrl ?? null,
     createdAt: enrollment.createdAt.toISOString(),
     updatedAt: enrollment.updatedAt.toISOString(),
   };
@@ -368,16 +373,79 @@ export const coursesRepository = {
 
   async updateEnrollmentStatus(
     id: string,
-    status: EnrollmentStatus
+    status: EnrollmentStatus,
+    reviewMessage?: string | null
   ): Promise<CourseEnrollmentDTO> {
     const updated = await prisma.courseEnrollment.update({
       where: { id },
       data: {
         status,
         reviewedAt: status === "PENDING" ? null : new Date(),
+        ...(reviewMessage !== undefined ? { reviewMessage } : {}),
       },
     });
 
     return mapEnrollmentToDTO(updated);
+  },
+
+  // ---- Payment Methods ----
+
+  async findAllPaymentMethods(): Promise<PaymentMethodDTO[]> {
+    const rows = await prisma.paymentMethod.findMany({
+      orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      type: r.type as PaymentMethodType,
+      label: r.label,
+      phone: r.phone ?? null,
+      iban: r.iban ?? null,
+      holderName: r.holderName ?? null,
+      active: r.active,
+      position: r.position,
+      createdAt: r.createdAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString(),
+    }));
+  },
+
+  async upsertPaymentMethod(
+    input: UpsertPaymentMethodInput
+  ): Promise<PaymentMethodDTO> {
+    const row = await prisma.paymentMethod.upsert({
+      where: { type: input.type },
+      update: {
+        label: input.label,
+        phone: input.phone ?? null,
+        iban: input.iban ?? null,
+        holderName: input.holderName ?? null,
+        active: input.active ?? true,
+        position: input.position ?? 0,
+      },
+      create: {
+        type: input.type,
+        label: input.label,
+        phone: input.phone ?? null,
+        iban: input.iban ?? null,
+        holderName: input.holderName ?? null,
+        active: input.active ?? true,
+        position: input.position ?? 0,
+      },
+    });
+    return {
+      id: row.id,
+      type: row.type as PaymentMethodType,
+      label: row.label,
+      phone: row.phone ?? null,
+      iban: row.iban ?? null,
+      holderName: row.holderName ?? null,
+      active: row.active,
+      position: row.position,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  },
+
+  async deletePaymentMethod(id: string): Promise<void> {
+    await prisma.paymentMethod.delete({ where: { id } });
   },
 };

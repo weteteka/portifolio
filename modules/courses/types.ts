@@ -98,6 +98,8 @@ export interface CourseEnrollmentDTO {
   notes: string | null;
   status: EnrollmentStatus;
   reviewedAt: string | null;
+  reviewMessage: string | null;
+  proofUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -143,4 +145,37 @@ export interface CreateEnrollmentInput {
   studentEmail: string;
   studentPhone?: string | null;
   notes?: string | null;
+}
+
+// ---- Payment Methods ----
+
+export type PaymentMethodType = "EXPRESS" | "UNITEL_MONEY" | "IBAN";
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethodType, string> = {
+  EXPRESS: "Express",
+  UNITEL_MONEY: "Unitel Money",
+  IBAN: "IBAN",
+};
+
+export interface PaymentMethodDTO {
+  id: string;
+  type: PaymentMethodType;
+  label: string;
+  phone: string | null;
+  iban: string | null;
+  holderName: string | null;
+  active: boolean;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertPaymentMethodInput {
+  type: PaymentMethodType;
+  label: string;
+  phone?: string | null;
+  iban?: string | null;
+  holderName?: string | null;
+  active?: boolean;
+  position?: number;
 }
