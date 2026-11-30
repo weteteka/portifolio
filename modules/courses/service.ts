@@ -1,0 +1,213 @@
+import { coursesRepository } from "./repository";
+import {
+  CourseDTO,
+  CourseEnrollmentDTO,
+  CourseLevel,
+  CoursePricingType,
+  CourseWithEnrollmentsDTO,
+  EnrollmentStatus,
+  GroupedCourses,
+  PublicCourseDTO,
+} from "./types";
+import {
+  assertEnrollmentStatus,
+  CourseValidationError,
+  validateCreateCourseInput,
+  validateEnrollmentInput,
+  validateUpdateCourseInput,
+} from "./validators";
+
+export function groupCoursesByLevel<T extends { level: CourseLevel }>(
+  courses: T[]
+): GroupedCourses<T> {
+  return {
+    BASIC_INTERMEDIATE: courses.filter(
+      (c) => c.level === "BASIC_INTERMEDIATE"
+    ),
+    ADVANCED: courses.filter((c) => c.level === "ADVANCED"),
+  };
+}
+
+export const coursesService = {
+  // ---- Admin operations ----
+  async listAdminCourses(): Promise<{
+    courses: CourseDTO[];
+    grouped: GroupedCourses<CourseDTO>;
+  }> {
+    const courses = await coursesRepository.findAllAdmin();
+    return {
+      courses,
+      grouped: groupCoursesByLevel(courses),
+    };
+  },
+
+  async getAdminCourse(id: string): Promise<CourseWithEnrollmentsDTO> {
+    const course = await coursesRepository.findByIdAdmin(id);
+    if (!course) {
+      throw new CourseValidationError("Formação não encontrada.", 404);
+    }
+    return course;
+  },
+
+  async createCourse(rawInput: Record<string, unknown>): Promise<CourseDTO> {
+    const input = validateCreateCourseInput(rawInput);
+
+    const existingSlug = await coursesRepository.findBySlug(input.slug ?? "");
+    if (existingSlug) {
+      throw new CourseValidationError(
+        `Já existe uma formação com a slug "${input.slug}".`,
+        409
+      );
+    }
+
+    return coursesRepository.create(input);
+  },
+
+  async updateCourse(
+    id: string,
+    rawInput: Record<string, unknown>
+  ): Promise<CourseDTO> {
+    const existing = await coursesRepository.findRawById(id);
+    if (!existing) {
+      throw new CourseValidationError("Formação não encontrada.", 404);
+    }
+
+    const update = validateUpdateCourseInput(rawInput, {
+      pricingType: existing.pricingType as CoursePricingType,
+      price: Number(existing.price),
+      discount: existing.discount,
+    });
+
+    const effectiveStart =
+      update.startDate !== undefined
+        ? update.startDate
+        : existing.startDate?.toISOString() ?? null;
+    const effectiveEnd =
+      update.endDate !== undefined
+        ? update.endDate
+        : existing.endDate?.toISOString() ?? null;
+
+    if (
+      effectiveStart &&
+      effectiveEnd &&
+      new Date(effectiveEnd) < new Date(effectiveStart)
+    ) {
+      throw new CourseValidationError(
+        "A data de término deve ser posterior à data de início."
+      );
+    }
+
+    if (update.slug && update.slug !== existing.slug) {
+      const slugConflict = await coursesRepository.findBySlug(update.slug);
+      if (slugConflict && slugConflict.id !== id) {
+        throw new CourseValidationError(
+          `Já existe outra formação com a slug "${update.slug}".`,
+          409
+        );
+      }
+    }
+
+    return coursesRepository.update(id, update);
+  },
+
+  async deleteCourse(id: string): Promise<void> {
+    const existing = await coursesRepository.findRawById(id);
+    if (!existing) {
+      throw new CourseValidationError("Formação não encontrada.", 404);
+    }
+    await coursesRepository.delete(id);
+  },
+
+  async reviewEnrollment(
+    enrollmentId: string,
+    rawStatus: unknown
+  ): Promise<CourseEnrollmentDTO> {
+    const status: EnrollmentStatus = assertEnrollmentStatus(rawStatus);
+    const existing = await coursesRepository.findEnrollmentById(enrollmentId);
+    if (!existing) {
+      throw new CourseValidationError("Inscrição não encontrada.", 404);
+    }
+
+    if (status === "APPROVED" && existing.status !== "APPROVED") {
+      const course = await coursesRepository.findRawById(existing.courseId);
+      if (course && course.maxStudents !== null) {
+        const approvedCount = await coursesRepository.countApprovedEnrollments(
+          existing.courseId
+        );
+        if (approvedCount >= course.maxStudents) {
+          throw new CourseValidationError(
+            "O limite máximo de vagas aprovadas para este curso já foi atingido.",
+            409
+          );
+        }
+      }
+    }
+
+    return coursesRepository.updateEnrollmentStatus(enrollmentId, status);
+  },
+
+  // ---- Public API operations ----
+  async listPublicCourses(levelParam?: string | null): Promise<{
+    courses: PublicCourseDTO[];
+    grouped: GroupedCourses<PublicCourseDTO>;
+  }> {
+    let level: CourseLevel | undefined;
+    if (levelParam) {
+      if (levelParam !== "BASIC_INTERMEDIATE" && levelParam !== "ADVANCED") {
+        throw new CourseValidationError(
+          "Parâmetro 'level' inválido. Use 'BASIC_INTERMEDIATE' ou 'ADVANCED'."
+        );
+      }
+      level = levelParam;
+    }
+
+    const courses = await coursesRepository.findAllPublic(level);
+    return {
+      courses,
+      grouped: groupCoursesByLevel(courses),
+    };
+  },
+
+  async getPublicCourse(idOrSlug: string): Promise<PublicCourseDTO> {
+    const course = await coursesRepository.findPublicByIdOrSlug(idOrSlug);
+    if (!course) {
+      throw new CourseValidationError("Formação não encontrada.", 404);
+    }
+    return course;
+  },
+
+  async createPublicEnrollment(
+    courseIdOrSlug: string,
+    rawInput: Record<string, unknown>
+  ): Promise<CourseEnrollmentDTO> {
+    const course = await coursesRepository.findPublicByIdOrSlug(courseIdOrSlug);
+    if (!course) {
+      throw new CourseValidationError(
+        "Formação não encontrada ou indisponível para inscrição.",
+        404
+      );
+    }
+
+    if (course.spotsRemaining !== null && course.spotsRemaining <= 0) {
+      throw new CourseValidationError(
+        "As vagas para esta formação estão esgotadas.",
+        409
+      );
+    }
+
+    const input = validateEnrollmentInput(rawInput);
+
+    const existing = await coursesRepository.findEnrollmentByCourseAndEmail(
+      course.id,
+      input.studentEmail
+    );
+    if (existing) {
+      throw new CourseValidationError(
+        "Já existe uma inscrição registrada com este e-mail para esta formação.",
+        409
+      );
+    }
+
+    return coursesRepository.createEnrollment(course.id, input);
+  },
+};

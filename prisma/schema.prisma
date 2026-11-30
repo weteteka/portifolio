@@ -114,3 +114,67 @@ model SocialLink {
   icon      String
   createdAt DateTime @default(now())
 }
+
+enum CourseLevel {
+  BASIC_INTERMEDIATE
+  ADVANCED
+}
+
+enum CoursePricingType {
+  FREE
+  PAID
+}
+
+enum EnrollmentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Course {
+  id           String             @id @default(uuid())
+  slug         String             @unique
+  name         String
+  description  String             @db.Text
+  level        CourseLevel        @default(BASIC_INTERMEDIATE)
+  technologies String[]
+  pricingType  CoursePricingType  @default(FREE)
+  price        Decimal            @default(0) @db.Decimal(10, 2)
+  discount     Int                @default(0)
+  location     String
+  modality     String             @default("Online")
+  schedule     String
+  classDays    String[]           @default([])
+  classStartTime String?
+  classEndTime String?
+  startDate    DateTime?
+  endDate      DateTime?
+  duration     String?
+  totalHours   Float?
+  hoursPerDay  Float?
+  maxStudents  Int?
+  imageUrl     String?
+  published    Boolean            @default(true)
+  enrollments  CourseEnrollment[]
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([level, published])
+}
+
+model CourseEnrollment {
+  id           String           @id @default(uuid())
+  courseId     String
+  course       Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  studentName  String
+  studentEmail String
+  studentPhone String?
+  notes        String?          @db.Text
+  status       EnrollmentStatus @default(PENDING)
+  reviewedAt   DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([courseId, studentEmail])
+  @@index([courseId, status])
+}

@@ -45,8 +45,15 @@ function createPrisma(): PrismaClient {
 let client = globalForPrisma.prisma;
 
 // Durante o HMR, o globalThis sobrevive à troca de módulo. Se ele guarda um
-// client da configuração antiga, fechamos o pool antigo antes de criar o novo.
-if (client && globalForPrisma.prismaPoolMax !== POOL_MAX) {
+// client da configuração antiga (ou antes de um `prisma generate`), fechamos o
+// pool antigo antes de criar o novo.
+const isStaleClient =
+  client &&
+  (globalForPrisma.prismaPoolMax !== POOL_MAX ||
+    !("course" in client) ||
+    !("courseEnrollment" in client));
+
+if (client && isStaleClient) {
   void client.$disconnect().catch(() => {});
   client = undefined;
 }

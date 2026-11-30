@@ -50,6 +50,7 @@ import {
   Loader2,
   X,
   Menu,
+  GraduationCap,
 } from "lucide-react";
 
 interface AdminDashboardProps {
@@ -549,6 +550,24 @@ export function AdminDashboard({ initialData, user }: AdminDashboardProps) {
                   );
                 })}
               </div>
+              <div className="mt-4 pt-4 border-t border-zinc-800 space-y-1">
+                <div className="px-3 py-1 text-[11px] font-mono uppercase text-zinc-500 font-semibold tracking-wider">
+                  Educação
+                </div>
+                <Link
+                  href="/admin/formacoes"
+                  onClick={() => setSidebarOpen(false)}
+                  className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-medium text-zinc-300 hover:text-white hover:bg-zinc-800/70 transition-all"
+                >
+                  <div className="flex items-center gap-2.5 truncate">
+                    <GraduationCap className="w-4 h-4 shrink-0 text-emerald-400" />
+                    <span className="truncate">Formações</span>
+                  </div>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    Cursos
+                  </span>
+                </Link>
+              </div>
             </aside>
           </div>
         )}
@@ -588,6 +607,23 @@ export function AdminDashboard({ initialData, user }: AdminDashboardProps) {
                 </button>
               );
             })}
+            <div className="pt-2 mt-2 border-t border-zinc-800 space-y-1">
+              <div className="px-3 py-1.5 text-[11px] font-mono uppercase text-zinc-500 font-semibold tracking-wider">
+                Educação
+              </div>
+              <Link
+                href="/admin/formacoes"
+                className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-medium text-zinc-300 hover:text-white hover:bg-zinc-800/70 transition-all"
+              >
+                <div className="flex items-center gap-2.5 truncate">
+                  <GraduationCap className="w-4 h-4 shrink-0 text-emerald-400" />
+                  <span className="truncate">Formações</span>
+                </div>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  Cursos
+                </span>
+              </Link>
+            </div>
           </div>
         </aside>
 
