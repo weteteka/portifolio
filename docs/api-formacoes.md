@@ -84,7 +84,52 @@ GET /api/public/courses
   "grouped": {
     "BASIC_INTERMEDIATE": [],
     "ADVANCED": []
-  }
+  },
+  "paymentMethods": [
+    {
+      "id": "uuid-metodo",
+      "type": "EXPRESS",
+      "label": "Express",
+      "phone": "923 456 789",
+      "iban": null,
+      "holderName": null
+    },
+    {
+      "id": "uuid-metodo-2",
+      "type": "IBAN",
+      "label": "IBAN",
+      "phone": null,
+      "iban": "0040 0000 1234 5678 9012 3",
+      "holderName": "Nome do Titular"
+    }
+  ]
+}
+```
+
+---
+
+## 1.1 Listar Coordenadas / Métodos de Pagamento
+
+Retorna apenas os métodos de pagamento ativos (`EXPRESS`, `UNITEL_MONEY`, `IBAN`).
+
+```http
+GET /api/public/payment-methods
+```
+
+### Exemplo de Resposta (`200 OK`)
+
+```json
+{
+  "paymentMethods": [
+    {
+      "id": "uuid-metodo",
+      "type": "EXPRESS",
+      "label": "Express",
+      "phone": "923 456 789",
+      "iban": null,
+      "holderName": null
+    }
+  ]
 }
 ```
 
@@ -243,6 +288,7 @@ export async function inscreverNaFormacao(
     studentEmail: string;
     studentPhone?: string;
     notes?: string;
+    proofUrl?: string;
   }
 ) {
   const res = await fetch(

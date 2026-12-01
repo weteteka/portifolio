@@ -145,6 +145,7 @@ export interface CreateEnrollmentInput {
   studentEmail: string;
   studentPhone?: string | null;
   notes?: string | null;
+  proofUrl?: string | null;
 }
 
 // ---- Payment Methods ----
@@ -168,6 +169,15 @@ export interface PaymentMethodDTO {
   position: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PublicPaymentMethodDTO {
+  id: string;
+  type: PaymentMethodType;
+  label: string;
+  phone: string | null;
+  iban: string | null;
+  holderName: string | null;
 }
 
 export interface UpsertPaymentMethodInput {

@@ -15,6 +15,7 @@ import {
   PaymentMethodDTO,
   PaymentMethodType,
   PublicCourseDTO,
+  PublicPaymentMethodDTO,
   UpdateCourseInput,
   UpsertPaymentMethodInput,
 } from "./types";
@@ -364,6 +365,7 @@ export const coursesRepository = {
         studentEmail: input.studentEmail,
         studentPhone: input.studentPhone ?? null,
         notes: input.notes ?? null,
+        proofUrl: input.proofUrl ?? null,
         status: "PENDING",
       },
     });
@@ -405,6 +407,21 @@ export const coursesRepository = {
       position: r.position,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
+    }));
+  },
+
+  async findActivePaymentMethods(): Promise<PublicPaymentMethodDTO[]> {
+    const rows = await prisma.paymentMethod.findMany({
+      where: { active: true },
+      orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      type: r.type as PaymentMethodType,
+      label: r.label,
+      phone: r.phone ?? null,
+      iban: r.iban ?? null,
+      holderName: r.holderName ?? null,
     }));
   },
 

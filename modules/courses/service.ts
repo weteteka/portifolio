@@ -14,6 +14,7 @@ import {
   GroupedCourses,
   PaymentMethodDTO,
   PublicCourseDTO,
+  PublicPaymentMethodDTO,
   UpsertPaymentMethodInput,
 } from "./types";
 import {
@@ -188,6 +189,7 @@ export const coursesService = {
   async listPublicCourses(levelParam?: string | null): Promise<{
     courses: PublicCourseDTO[];
     grouped: GroupedCourses<PublicCourseDTO>;
+    paymentMethods: PublicPaymentMethodDTO[];
   }> {
     let level: CourseLevel | undefined;
     if (levelParam) {
@@ -199,10 +201,14 @@ export const coursesService = {
       level = levelParam;
     }
 
-    const courses = await coursesRepository.findAllPublic(level);
+    const [courses, paymentMethods] = await Promise.all([
+      coursesRepository.findAllPublic(level),
+      coursesRepository.findActivePaymentMethods(),
+    ]);
     return {
       courses,
       grouped: groupCoursesByLevel(courses),
+      paymentMethods,
     };
   },
 
@@ -259,6 +265,10 @@ export const coursesService = {
 
   async listPaymentMethods(): Promise<PaymentMethodDTO[]> {
     return coursesRepository.findAllPaymentMethods();
+  },
+
+  async listPublicPaymentMethods(): Promise<PublicPaymentMethodDTO[]> {
+    return coursesRepository.findActivePaymentMethods();
   },
 
   async upsertPaymentMethod(

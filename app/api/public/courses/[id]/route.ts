@@ -20,8 +20,11 @@ export async function GET(
 
   try {
     const { id } = await context.params;
-    const course = await coursesService.getPublicCourse(id);
-    return jsonPublic(request, { course }, 200);
+    const [course, paymentMethods] = await Promise.all([
+      coursesService.getPublicCourse(id),
+      coursesService.listPublicPaymentMethods(),
+    ]);
+    return jsonPublic(request, { course, paymentMethods }, 200);
   } catch (error) {
     return handleCourseApiError(error, request);
   }

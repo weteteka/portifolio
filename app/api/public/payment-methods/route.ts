@@ -1,0 +1,24 @@
+import { NextRequest } from "next/server";
+import { coursesService } from "@/modules/courses/service";
+import {
+  guardPublicRequest,
+  handleCorsPreflight,
+  handleCourseApiError,
+  jsonPublic,
+} from "@/modules/courses/http";
+
+export async function OPTIONS(request: NextRequest) {
+  return handleCorsPreflight(request);
+}
+
+export async function GET(request: NextRequest) {
+  const blocked = guardPublicRequest(request, "public-payment-methods-list", 60);
+  if (blocked) return blocked;
+
+  try {
+    const paymentMethods = await coursesService.listPublicPaymentMethods();
+    return jsonPublic(request, { paymentMethods }, 200);
+  } catch (error) {
+    return handleCourseApiError(error, request);
+  }
+}

@@ -414,11 +414,26 @@ export function validateEnrollmentInput(raw: Record<string, unknown>): CreateEnr
       ? raw.notes.trim().slice(0, 1000)
       : null;
 
+  let proofUrl: string | null = null;
+  if (typeof raw.proofUrl === "string" && raw.proofUrl.trim()) {
+    const trimmed = raw.proofUrl.trim();
+    if (
+      !/^https?:\/\/\S+$/i.test(trimmed) &&
+      !trimmed.startsWith("/")
+    ) {
+      throw new CourseValidationError(
+        "URL do comprovativo inválida. Use uma URL http(s) válida."
+      );
+    }
+    proofUrl = trimmed.slice(0, 1000);
+  }
+
   return {
     studentName,
     studentEmail,
     studentPhone,
     notes,
+    proofUrl,
   };
 }
 
