@@ -93,38 +93,45 @@ async function reserveEnrollmentIdempotency(
     });
     if (!existing) continue;
 
-    if (existing.requestHash !== requestHash) {
-      throw new CourseValidationError(
-        "Esta chave de idempotência já foi usada com dados diferentes.",
-        409
-      );
-    }
-
-    if (existing.responseJson) {
-      const cached: unknown = JSON.parse(existing.responseJson);
-      if (!isPublicEnrollmentResult(cached)) {
-        throw new Error("Stored enrollment idempotency response is invalid.");
+    if (!existing.responseJson) {
+      const staleBefore = new Date(now.getTime() - IDEMPOTENCY_PENDING_TTL_MS);
+      if (existing.updatedAt < staleBefore) {
+        await prisma.idempotencyRecord.deleteMany({
+          where: {
+            key: existing.key,
+            requestHash: existing.requestHash,
+            responseJson: null,
+            updatedAt: { lt: staleBefore },
+          },
+        });
+        continue;
       }
-      return { owner: false, result: cached };
-    }
 
-    const staleBefore = new Date(now.getTime() - IDEMPOTENCY_PENDING_TTL_MS);
-    if (existing.updatedAt >= staleBefore) {
+      if (existing.requestHash !== requestHash) {
+        throw new CourseValidationError(
+          "Esta inscrição ainda está a ser processada. Tente novamente em instantes.",
+          409
+        );
+      }
+
       throw new CourseValidationError(
         "Esta inscrição já está a ser processada. Tente novamente em instantes.",
         409
       );
     }
 
-    const removed = await prisma.idempotencyRecord.deleteMany({
-      where: {
-        key: existing.key,
-        requestHash,
-        responseJson: null,
-        updatedAt: { lt: staleBefore },
-      },
-    });
-    if (removed.count === 0) continue;
+    if (existing.requestHash !== requestHash) {
+      throw new CourseValidationError(
+        "Esta chave de idempotência já foi usada com dados diferentes. Gere uma chave nova para esta inscrição.",
+        409
+      );
+    }
+
+    const cached: unknown = JSON.parse(existing.responseJson);
+    if (!isPublicEnrollmentResult(cached)) {
+      throw new Error("Stored enrollment idempotency response is invalid.");
+    }
+    return { owner: false, result: cached };
   }
 
   throw new CourseValidationError(
