@@ -1,0 +1,4 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "if [ \"$VERCEL_ENV\" = \"production\" ]; then npm run db:deploy; elif [ \"$VERCEL_ENV\" != \"preview\" ]; then echo \"VERCEL_ENV is required for the Vercel build\"; exit 1; fi && npm run build"
+}

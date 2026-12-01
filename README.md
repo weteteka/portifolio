@@ -12,7 +12,7 @@ npm run db:seed      # popula dados iniciais (e importa data/*.json, se existire
 npm run dev
 ```
 
-Outros comandos úteis: `npm run db:deploy` (aplica migrations em produção), `npm run db:generate` (regera o client), `npm run db:studio` e `npm run db:down`.
+Outros comandos úteis: `npm run db:deploy` (aplica migrations), `npm run db:generate` (regera o client), `npm run db:studio` e `npm run db:down`.
 
 > A porta host padrão é **5434** porque a porta 5432 já está ocupada por outro container neste ambiente. Ajuste `POSTGRES_PORT` e `DATABASE_URL` no `.env` se necessário.
 
@@ -24,7 +24,7 @@ Defina `ADMIN_SESSION_SECRET` como um valor aleatório com pelo menos 32 bytes a
 node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
 ```
 
-Configure o segredo no `.env` local e nas variáveis de ambiente da Vercel. Não use valores de exemplo nem reutilize credenciais publicadas; rode `npm run db:deploy` para aplicar as migrations de rate limiting e idempotência.
+Configure o segredo no `.env` local e nas variáveis de ambiente da Vercel. Não use valores de exemplo nem reutilize credenciais publicadas. O `vercel.json` aplica `npm run db:deploy` antes do build de Production; configure `DATABASE_URL` nas variáveis Production e habilite as variáveis de sistema da Vercel. Deploys Preview não aplicam migrations.
 
 Em deployments fora da Vercel, configure `TRUSTED_CLIENT_IP_HEADER` apenas quando um proxy confiável substituir esse header; sem isso, a limitação por IP usa um bucket conservador comum.
 
