@@ -196,7 +196,7 @@ Você pode usar qualquer uma das duas rotas equivalentes:
   POST /api/public/enrollments
   ```
 
-### Body (`application/json`)
+### Body
 
 | Campo | Tipo | Obrigatório | Descrição |
 | --- | --- | --- | --- |
@@ -205,32 +205,13 @@ Você pode usar qualquer uma das duas rotas equivalentes:
 | `studentEmail` | `string` | Sim | E-mail válido do aluno |
 | `studentPhone` | `string` | Não | Telefone / WhatsApp (máx. 40 caracteres) |
 | `notes` | `string` | Não | Observação ou motivação (máx. 1000 caracteres) |
-| `proofUrl` | `string` | Não | URL http(s) ou Data URL base64 do comprovativo. Prefira `multipart` abaixo. |
+| `acceptedTerms` | `boolean` | Sim | Confirmação de aceitação dos termos |
+| `humanVerified` | `boolean` | Sim | Confirmação da verificação anti-robô |
 | `company` | `string` | Não (honeypot) | **Não exibir ao usuário.** Deixe vazio; bots que preenchem são ignorados |
+| `payment` | `string` (JSON) | Para formações pagas | Em `multipart/form-data`, contém parcela, canal e método |
+| `receiptFile` | `File` | Pagamento na plataforma | Comprovativo PDF/JPG/PNG/WEBP, até 2MB; o servidor envia ao Cloudinary |
 
-### Body (`multipart/form-data`) — recomendado para comprovativo
-
-Envie os mesmos campos do JSON e um único ficheiro (PNG, JPG, WEBP ou PDF, máx. 4 MB). O nome do campo do ficheiro não altera o armazenamento do comprovativo.
-
-```ts
-const form = new FormData();
-form.append("studentName", dados.studentName);
-form.append("studentEmail", dados.studentEmail);
-if (dados.studentPhone) form.append("studentPhone", dados.studentPhone);
-if (dados.notes) form.append("notes", dados.notes);
-if (ficheiro) form.append("proof", ficheiro);
-
-const res = await fetch(
-  `${API_BASE}/api/public/courses/${encodeURIComponent(idOuSlug)}/enroll`,
-  {
-    method: "POST",
-    headers: API_KEY ? { "x-api-key": API_KEY } : undefined,
-    body: form,
-  }
-);
-```
-
-> Não defina `Content-Type` manualmente no `fetch` com `FormData` — o browser precisa de incluir o `boundary`. Não use `JSON.stringify` com um `File`; o ficheiro seria descartado.
+Use `application/json` para inscrições sem comprovativo. Para pagamentos na plataforma, envie `multipart/form-data` com `payment` (JSON serializado) e `receiptFile`. O servidor guarda o ficheiro no Cloudinary e encaminha a URL (`proofUrl`) para a API de formações.
 
 ### Exemplo de Resposta (`201 Created`)
 
@@ -242,8 +223,7 @@ const res = await fetch(
     "id": "uuid-da-inscricao",
     "courseId": "uuid-do-curso",
     "status": "PENDING",
-    "createdAt": "2026-04-02T14:30:00.000Z",
-    "hasProof": true
+    "createdAt": "2026-04-02T14:30:00.000Z"
   }
 }
 ```
@@ -314,22 +294,31 @@ export async function inscreverNaFormacao(
     studentEmail: string;
     studentPhone?: string;
     notes?: string;
-    proofFile?: File;
+    acceptedTerms: boolean;
+    payment?: {
+      installments: 1 | 2;
+      channel: "PLATFORM" | "IN_PERSON";
+      method?: "EXPRESS" | "UNITEL_MONEY" | "IBAN";
+    };
+    receiptFile?: File;
   }
 ) {
-  const form = new FormData();
-  form.append("studentName", dados.studentName);
-  form.append("studentEmail", dados.studentEmail);
-  if (dados.studentPhone) form.append("studentPhone", dados.studentPhone);
-  if (dados.notes) form.append("notes", dados.notes);
-  if (dados.proofFile) form.append("proof", dados.proofFile);
+  const formData = new FormData();
+  formData.set("studentName", dados.studentName);
+  formData.set("studentEmail", dados.studentEmail);
+  formData.set("studentPhone", dados.studentPhone ?? "");
+  formData.set("notes", dados.notes ?? "");
+  formData.set("acceptedTerms", String(dados.acceptedTerms));
+  formData.set("humanVerified", "true");
+  if (dados.payment) formData.set("payment", JSON.stringify(dados.payment));
+  if (dados.receiptFile) formData.set("receiptFile", dados.receiptFile);
 
   const res = await fetch(
     `${API_BASE}/api/public/courses/${encodeURIComponent(idOuSlug)}/enroll`,
     {
       method: "POST",
       headers: API_KEY ? { "x-api-key": API_KEY } : undefined,
-      body: form,
+      body: formData,
     }
   );
 
@@ -341,24 +330,3 @@ export async function inscreverNaFormacao(
   return result;
 }
 ```
-
-> Na resposta de `POST /api/public/courses/{id}/enroll` (e `POST /api/public/enrollments`), o back-end retorna também `whatsappUrl` (`https://wa.me/2449xxxxxxxx?text=...`) e `trackingUrl` (`{COURSES_FRONTEND_URL}/acompanhar/{enrollmentId}`), pronto para ser usado diretamente no front-end:
-> ```tsx
-> {result.whatsappUrl && (
->   <a href={result.whatsappUrl} target="_blank" rel="noopener noreferrer">
->     Confirmar no WhatsApp
->   </a>
-> )}
-> ```
-
----
-
-## 4. Consultar Estado da Inscrição
-
-Permite consultar uma inscrição pelo `id` (usado na página `/acompanhar/{id}` do front-end):
-
-```http
-GET /api/public/enrollments/{id}
-```
-
-Retorna `{ enrollment, course }` com `status` (`PENDING` | `APPROVED` | `REJECTED`), `reviewMessage`, `reviewedAt`, `proofUrl` e os dados da formação.
