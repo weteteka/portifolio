@@ -300,6 +300,42 @@ export const coursesService = {
     return { redirectUrl: proofUrl, filename, kind };
   },
 
+  async replaceEnrollmentProof(
+    enrollmentId: string,
+    bytes: Buffer
+  ): Promise<CourseEnrollmentDTO> {
+    const existing = await coursesRepository.findEnrollmentById(enrollmentId);
+    if (!existing) {
+      throw new CourseValidationError("Inscrição não encontrada.", 404);
+    }
+
+    try {
+      const result = await persistPublicFile(
+        bytes,
+        "application/pdf",
+        "portfolio/proofs"
+      );
+      return await coursesRepository.updateEnrollmentProof(
+        enrollmentId,
+        result.url
+      );
+    } catch (error) {
+      const message = (error as Error).message;
+      if (message === "CLOUDINARY_INCOMPLETE" || message === "CLOUDINARY_REQUIRED") {
+        throw new CourseValidationError(
+          "Não foi possível guardar o comprovativo. Configure o Cloudinary neste ambiente.",
+          503
+        );
+      }
+
+      console.error("Enrollment proof replacement error:", error);
+      throw new CourseValidationError(
+        "Erro ao substituir o comprovativo de pagamento.",
+        502
+      );
+    }
+  },
+
   async createCourse(rawInput: Record<string, unknown>): Promise<CourseDTO> {
     const input = validateCreateCourseInput(rawInput);
 

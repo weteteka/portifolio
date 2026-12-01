@@ -23,6 +23,7 @@ import {
   Mail,
   MessageSquare,
   Phone,
+  Upload,
   User,
   X,
 } from "lucide-react";
@@ -51,6 +52,7 @@ export function EnrollmentDetailClient({
   const [submitting, setSubmitting] = useState<"APPROVED" | "REJECTED" | null>(
     null
   );
+  const [uploadingProof, setUploadingProof] = useState(false);
   const [notification, setNotification] = useState<{
     type: "success" | "error";
     text: string;
@@ -112,6 +114,54 @@ export function EnrollmentDetailClient({
       );
     } finally {
       setSubmitting(null);
+    }
+  };
+
+  const handleProofReplacement = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    if (
+      file.size > 4 * 1024 * 1024 ||
+      (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf"))
+    ) {
+      showNotification("error", "Selecione um ficheiro PDF válido até 4 MB.");
+      input.value = "";
+      return;
+    }
+
+    if (!window.confirm("Substituir o comprovativo atual por este PDF?")) {
+      input.value = "";
+      return;
+    }
+
+    setUploadingProof(true);
+    try {
+      const formData = new FormData();
+      formData.set("file", file);
+      const res = await fetch(
+        `/api/admin/enrollments/${enrollment.id}/proof`,
+        { method: "POST", body: formData }
+      );
+      const result = await res.json();
+      if (!res.ok) {
+        throw new Error(result.error || "Erro ao substituir comprovativo.");
+      }
+
+      setEnrollment(result.enrollment as CourseEnrollmentDTO);
+      showNotification("success", "Comprovativo substituído com sucesso.");
+      router.refresh();
+    } catch (err) {
+      showNotification(
+        "error",
+        err instanceof Error ? err.message : "Erro ao substituir comprovativo."
+      );
+    } finally {
+      setUploadingProof(false);
+      input.value = "";
     }
   };
 
@@ -260,6 +310,25 @@ export function EnrollmentDetailClient({
                   Comprovativo anexado pelo aluno.
                 </p>
                 <div className="flex items-center gap-2 shrink-0">
+                  {enrollment.proofKind === "pdf" && (
+                    <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-2 text-xs font-semibold text-zinc-100 transition-colors hover:bg-zinc-700 focus-within:ring-2 focus-within:ring-emerald-500">
+                      {uploadingProof ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Upload className="h-4 w-4" />
+                      )}
+                      <span>
+                        {uploadingProof ? "A enviar..." : "Substituir PDF"}
+                      </span>
+                      <input
+                        type="file"
+                        accept="application/pdf,.pdf"
+                        className="sr-only"
+                        disabled={uploadingProof}
+                        onChange={handleProofReplacement}
+                      />
+                    </label>
+                  )}
                   <a
                     href={`/api/admin/enrollments/${enrollment.id}/proof?download=1`}
                     className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition-colors"

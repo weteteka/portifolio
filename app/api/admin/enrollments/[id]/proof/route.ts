@@ -4,6 +4,94 @@ import { coursesService } from "@/modules/courses/service";
 import { handleCourseApiError } from "@/modules/courses/http";
 import { limitBySubject } from "@/lib/rate-limit";
 import { MAX_PROOF_FILE_BYTES } from "@/modules/courses/proofs";
+import { rejectCrossOriginMutation } from "@/lib/security";
+
+function isUploadedFile(value: FormDataEntryValue | null): value is File {
+  return (
+    typeof value !== "string" &&
+    typeof value === "object" &&
+    value !== null &&
+    typeof value.arrayBuffer === "function" &&
+    typeof value.size === "number"
+  );
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  await connection();
+
+  try {
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json(
+        { error: "Acesso não autorizado." },
+        { status: 401 }
+      );
+    }
+
+    const crossOrigin = rejectCrossOriginMutation(request);
+    if (crossOrigin) return crossOrigin;
+
+    const rateLimited = await limitBySubject(
+      "admin-uploads",
+      session.userId,
+      20,
+      60_000
+    );
+    if (rateLimited) return rateLimited;
+
+    const contentLength = Number(request.headers.get("content-length"));
+    if (
+      Number.isFinite(contentLength) &&
+      contentLength > MAX_PROOF_FILE_BYTES + 64 * 1024
+    ) {
+      return NextResponse.json(
+        { error: "O comprovativo deve ter no máximo 4 MB." },
+        { status: 413 }
+      );
+    }
+
+    let formData: FormData;
+    try {
+      formData = await request.formData();
+    } catch {
+      return NextResponse.json(
+        { error: "Envie um ficheiro PDF válido." },
+        { status: 400 }
+      );
+    }
+
+    const file = formData.get("file");
+    if (!isUploadedFile(file) || file.size === 0) {
+      return NextResponse.json(
+        { error: "Selecione um ficheiro PDF." },
+        { status: 400 }
+      );
+    }
+    if (file.size > MAX_PROOF_FILE_BYTES) {
+      return NextResponse.json(
+        { error: "O comprovativo deve ter no máximo 4 MB." },
+        { status: 413 }
+      );
+    }
+
+    const bytes = Buffer.from(await file.arrayBuffer());
+    if (bytes.toString("ascii", 0, 5) !== "%PDF-") {
+      return NextResponse.json(
+        { error: "O ficheiro enviado não é um PDF válido." },
+        { status: 400 }
+      );
+    }
+
+    const { id } = await context.params;
+    const enrollment = await coursesService.replaceEnrollmentProof(id, bytes);
+    return NextResponse.json({ enrollment });
+  } catch (error) {
+    return handleCourseApiError(error);
+  }
+}
 
 export async function GET(
   request: Request,
