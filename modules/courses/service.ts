@@ -1,4 +1,5 @@
-import { coursesRepository } from "./repository";
+import { persistPublicFile } from "@/lib/cloudinary";
+import { coursesRepository, mapEnrollmentToDTO } from "./repository";
 import {
   buildWhatsAppLink,
   notifyEnrollmentCreated,
@@ -38,6 +39,42 @@ export function groupCoursesByLevel<T extends { level: CourseLevel }>(
   };
 }
 
+async function persistEnrollmentProof(
+  proofUrl: string | null
+): Promise<string | null> {
+  if (!proofUrl) return null;
+  if (!proofUrl.startsWith("data:")) return proofUrl;
+
+  const match = /^data:([^;]+);base64,([a-z0-9+/=\s]+)$/i.exec(proofUrl);
+  if (!match) return proofUrl;
+
+  try {
+    const bytes = Buffer.from(match[2].replace(/\s/g, ""), "base64");
+    const result = await persistPublicFile(
+      bytes,
+      match[1].toLowerCase(),
+      "portfolio/proofs"
+    );
+    return result.url;
+  } catch (error) {
+    const message = (error as Error).message;
+    if (message === "CLOUDINARY_INCOMPLETE" || message === "CLOUDINARY_REQUIRED") {
+      if (process.env.VERCEL) {
+        throw new CourseValidationError(
+          "Não foi possível guardar o comprovativo. Configure o Cloudinary neste ambiente.",
+          503
+        );
+      }
+      return proofUrl;
+    }
+    console.error("Enrollment proof upload error:", error);
+    throw new CourseValidationError(
+      "Erro ao enviar o comprovativo de pagamento.",
+      502
+    );
+  }
+}
+
 function buildTrackingUrl(
   enrollmentId: string,
   frontendOrigin?: string | null
@@ -72,6 +109,60 @@ export const coursesService = {
       throw new CourseValidationError("Formação não encontrada.", 404);
     }
     return course;
+  },
+
+  async getAdminEnrollment(courseId: string, enrollmentId: string) {
+    const course = await this.getAdminCourse(courseId);
+    const row = await coursesRepository.findEnrollmentById(enrollmentId);
+    if (!row || row.courseId !== course.id) {
+      throw new CourseValidationError("Inscrição não encontrada.", 404);
+    }
+    return {
+      course,
+      enrollment: mapEnrollmentToDTO(row),
+    };
+  },
+
+  async getEnrollmentProof(enrollmentId: string): Promise<{
+    redirectUrl?: string;
+    bytes?: Buffer;
+    mimeType?: string;
+    filename: string;
+    kind: "pdf" | "image";
+  }> {
+    const row = await coursesRepository.findEnrollmentById(enrollmentId);
+    if (!row) {
+      throw new CourseValidationError("Inscrição não encontrada.", 404);
+    }
+
+    const proofUrl =
+      (row as { proofUrl?: string | null }).proofUrl?.trim() || null;
+    if (!proofUrl) {
+      throw new CourseValidationError("Nenhum comprovativo foi enviado.", 404);
+    }
+
+    const isPdf =
+      proofUrl.startsWith("data:application/pdf") ||
+      /\/raw\/upload\//i.test(proofUrl) ||
+      /\.pdf(?:[?#]|$)/i.test(proofUrl);
+    const kind = isPdf ? "pdf" : "image";
+    const filename = `comprovativo-${row.id}.${isPdf ? "pdf" : "jpg"}`;
+
+    if (proofUrl.startsWith("data:")) {
+      const match =
+        /^data:([^;]+);base64,([a-z0-9+/=\s]+)$/i.exec(proofUrl);
+      if (!match) {
+        throw new CourseValidationError("Comprovativo inválido.", 422);
+      }
+      return {
+        bytes: Buffer.from(match[2].replace(/\s/g, ""), "base64"),
+        mimeType: match[1],
+        filename,
+        kind,
+      };
+    }
+
+    return { redirectUrl: proofUrl, filename, kind };
   },
 
   async createCourse(rawInput: Record<string, unknown>): Promise<CourseDTO> {
@@ -263,6 +354,7 @@ export const coursesService = {
     }
 
     const input = validateEnrollmentInput(rawInput);
+    input.proofUrl = await persistEnrollmentProof(input.proofUrl ?? null);
 
     const existing = await coursesRepository.findEnrollmentByCourseAndEmail(
       course.id,
@@ -300,7 +392,11 @@ export const coursesService = {
       `Nome: ${created.studentName}`,
       `E-mail: ${created.studentEmail}`,
       created.studentPhone ? `Telefone: ${created.studentPhone}` : null,
-      created.proofUrl ? `Comprovativo: ${created.proofUrl}` : null,
+      created.hasProof
+        ? created.proofUrl
+          ? `Comprovativo: ${created.proofUrl}`
+          : "Comprovativo: enviado"
+        : null,
       trackingUrl ? `Acompanhar inscrição: ${trackingUrl}` : null,
     ]
       .filter(Boolean)

@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
+import { persistPublicFile } from "@/lib/cloudinary";
 import { CourseValidationError } from "./validators";
 
 interface RateLimitEntry {
@@ -169,15 +170,81 @@ export function handleCourseApiError(
   );
 }
 
-const ALLOWED_PROOF_MIME_TYPES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/jpg",
-  "image/webp",
-  "image/gif",
-  "application/pdf",
-]);
+const PROOF_FIELD_NAMES = /^(proof|proofurl|prooffile|comprovativo|comprovativourl|file|paymentproof|recibo)$/i;
 const MAX_PROOF_FILE_BYTES = 4 * 1024 * 1024;
+
+function isUploadedBlob(value: FormDataEntryValue): value is File {
+  return (
+    typeof value !== "string" &&
+    typeof value === "object" &&
+    value !== null &&
+    typeof value.arrayBuffer === "function" &&
+    typeof value.size === "number" &&
+    value.size > 0
+  );
+}
+
+function sniffProofMime(bytes: Buffer, declared: string): string | null {
+  if (bytes.length >= 8 && matches(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+    return "image/png";
+  }
+  if (bytes.length >= 3 && matches(bytes, [0xff, 0xd8, 0xff])) {
+    return "image/jpeg";
+  }
+  if (bytes.length >= 6 && bytes.toString("ascii", 0, 4) === "GIF8") {
+    return "image/gif";
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes.toString("ascii", 0, 4) === "RIFF" &&
+    bytes.toString("ascii", 8, 12) === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  if (bytes.length >= 5 && bytes.toString("ascii", 0, 5) === "%PDF-") {
+    return "application/pdf";
+  }
+
+  const mime = declared.toLowerCase();
+  if (mime === "image/jpg") return "image/jpeg";
+  if (
+    mime === "image/png" ||
+    mime === "image/jpeg" ||
+    mime === "image/webp" ||
+    mime === "image/gif" ||
+    mime === "application/pdf"
+  ) {
+    return mime;
+  }
+  return null;
+}
+
+function matches(bytes: Buffer, signature: readonly number[]): boolean {
+  return (
+    bytes.length >= signature.length &&
+    signature.every((byte, index) => bytes[index] === byte)
+  );
+}
+
+async function persistProofUpload(bytes: Buffer, mimeType: string): Promise<string> {
+  try {
+    const result = await persistPublicFile(bytes, mimeType, "portfolio/proofs");
+    return result.url;
+  } catch (error) {
+    const message = (error as Error).message;
+    if (message === "CLOUDINARY_INCOMPLETE" || message === "CLOUDINARY_REQUIRED") {
+      throw new CourseValidationError(
+        "Não foi possível guardar o comprovativo. Configure o Cloudinary neste ambiente.",
+        503
+      );
+    }
+    console.error("Enrollment proof upload error:", error);
+    throw new CourseValidationError(
+      "Erro ao enviar o comprovativo de pagamento.",
+      502
+    );
+  }
+}
 
 export async function parsePublicEnrollmentBody(
   request: Request
@@ -191,25 +258,28 @@ export async function parsePublicEnrollmentBody(
     for (const [key, value] of formData.entries()) {
       if (typeof value === "string") {
         body[key] = value;
-      } else if (
-        value instanceof File &&
-        value.size > 0 &&
-        ["proof", "proofUrl", "proofFile", "comprovativo", "file"].includes(key)
-      ) {
-        if (value.size > MAX_PROOF_FILE_BYTES) {
-          throw new CourseValidationError(
-            "O comprovativo deve ter no máximo 4 MB."
-          );
-        }
-        const mimeType = value.type.toLowerCase();
-        if (!ALLOWED_PROOF_MIME_TYPES.has(mimeType)) {
-          throw new CourseValidationError(
-            "Formato de comprovativo inválido. Envie PNG, JPG, WEBP ou PDF."
-          );
-        }
-        const buffer = Buffer.from(await value.arrayBuffer());
-        body.proofUrl = `data:${mimeType};base64,${buffer.toString("base64")}`;
+        continue;
       }
+
+      if (!isUploadedBlob(value) || !PROOF_FIELD_NAMES.test(key)) {
+        continue;
+      }
+
+      if (value.size > MAX_PROOF_FILE_BYTES) {
+        throw new CourseValidationError(
+          "O comprovativo deve ter no máximo 4 MB."
+        );
+      }
+
+      const buffer = Buffer.from(await value.arrayBuffer());
+      const mimeType = sniffProofMime(buffer, value.type);
+      if (!mimeType) {
+        throw new CourseValidationError(
+          "Formato de comprovativo inválido. Envie PNG, JPG, WEBP ou PDF."
+        );
+      }
+
+      body.proofUrl = await persistProofUpload(buffer, mimeType);
     }
 
     return body;

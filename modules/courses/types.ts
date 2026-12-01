@@ -100,6 +100,8 @@ export interface CourseEnrollmentDTO {
   reviewedAt: string | null;
   reviewMessage: string | null;
   proofUrl: string | null;
+  hasProof: boolean;
+  proofKind: "image" | "pdf" | null;
   createdAt: string;
   updatedAt: string;
 }

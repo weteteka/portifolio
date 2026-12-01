@@ -34,6 +34,7 @@ export async function GET(
           reviewMessage: data.enrollment.reviewMessage,
           reviewedAt: data.enrollment.reviewedAt,
           proofUrl: data.enrollment.proofUrl,
+          hasProof: data.enrollment.hasProof,
           createdAt: data.enrollment.createdAt,
         },
         course: data.course,

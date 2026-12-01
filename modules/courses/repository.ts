@@ -145,9 +145,37 @@ function mapCourseToPublicDTO(
   };
 }
 
+function resolveProofFields(rawProof: string | null | undefined): {
+  proofUrl: string | null;
+  hasProof: boolean;
+  proofKind: "image" | "pdf" | null;
+} {
+  if (!rawProof) {
+    return { proofUrl: null, hasProof: false, proofKind: null };
+  }
+
+  const isPdf =
+    rawProof.startsWith("data:application/pdf") ||
+    /\/raw\/upload\//i.test(rawProof) ||
+    /\.pdf(?:[?#]|$)/i.test(rawProof);
+
+  return {
+    // Data URIs são demasiado grandes para o RSC/admin; o admin lê via /proof.
+    proofUrl: rawProof.startsWith("data:") ? null : rawProof,
+    hasProof: true,
+    proofKind: isPdf ? "pdf" : "image",
+  };
+}
+
 export function mapEnrollmentToDTO(
   enrollment: CourseEnrollment
 ): CourseEnrollmentDTO {
+  const row = enrollment as CourseEnrollment & {
+    proofUrl?: string | null;
+    reviewMessage?: string | null;
+  };
+  const proof = resolveProofFields(row.proofUrl ?? null);
+
   return {
     id: enrollment.id,
     courseId: enrollment.courseId,
@@ -157,8 +185,10 @@ export function mapEnrollmentToDTO(
     notes: enrollment.notes,
     status: enrollment.status as EnrollmentStatus,
     reviewedAt: enrollment.reviewedAt ? enrollment.reviewedAt.toISOString() : null,
-    reviewMessage: (enrollment as unknown as { reviewMessage?: string | null }).reviewMessage ?? null,
-    proofUrl: (enrollment as unknown as { proofUrl?: string | null }).proofUrl ?? null,
+    reviewMessage: row.reviewMessage ?? null,
+    proofUrl: proof.proofUrl,
+    hasProof: proof.hasProof,
+    proofKind: proof.proofKind,
     createdAt: enrollment.createdAt.toISOString(),
     updatedAt: enrollment.updatedAt.toISOString(),
   };
@@ -186,6 +216,7 @@ export const coursesRepository = {
       include: {
         enrollments: {
           orderBy: { createdAt: "desc" },
+          omit: { proofUrl: true },
         },
       },
     });

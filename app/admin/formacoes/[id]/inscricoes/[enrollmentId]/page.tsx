@@ -23,18 +23,16 @@ export default async function EnrollmentDetailPage({
   const { id, enrollmentId } = await params;
 
   let course;
+  let enrollment;
   try {
-    course = await coursesService.getAdminCourse(id);
+    const detail = await coursesService.getAdminEnrollment(id, enrollmentId);
+    course = detail.course;
+    enrollment = detail.enrollment;
   } catch (error) {
     if (error instanceof CourseValidationError && error.statusCode === 404) {
       notFound();
     }
     throw error;
-  }
-
-  const enrollment = course.enrollments.find((e) => e.id === enrollmentId);
-  if (!enrollment) {
-    notFound();
   }
 
   return (

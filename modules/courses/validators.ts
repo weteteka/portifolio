@@ -437,7 +437,7 @@ export function validateEnrollmentInput(raw: Record<string, unknown>): CreateEnr
         "URL do comprovativo inválida. Use uma URL http(s) válida."
       );
     }
-    proofUrl = isSafeDataUri ? trimmed : trimmed.slice(0, 1000);
+    proofUrl = isSafeDataUri ? trimmed : trimmed.slice(0, 2000);
   }
 
   return {

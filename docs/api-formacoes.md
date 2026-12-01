@@ -205,7 +205,32 @@ Você pode usar qualquer uma das duas rotas equivalentes:
 | `studentEmail` | `string` | Sim | E-mail válido do aluno |
 | `studentPhone` | `string` | Não | Telefone / WhatsApp (máx. 40 caracteres) |
 | `notes` | `string` | Não | Observação ou motivação (máx. 1000 caracteres) |
+| `proofUrl` | `string` | Não | URL http(s) do comprovativo **já hospedado**. Prefira `multipart` abaixo. |
 | `company` | `string` | Não (honeypot) | **Não exibir ao usuário.** Deixe vazio; bots que preenchem são ignorados |
+
+### Body (`multipart/form-data`) — recomendado para comprovativo
+
+Envie os mesmos campos do JSON **e o ficheiro** (PNG, JPG, WEBP ou PDF, máx. 4 MB) num destes nomes: `proof`, `proofFile`, `comprovativo`, `file`.
+
+```ts
+const form = new FormData();
+form.append("studentName", dados.studentName);
+form.append("studentEmail", dados.studentEmail);
+if (dados.studentPhone) form.append("studentPhone", dados.studentPhone);
+if (dados.notes) form.append("notes", dados.notes);
+if (ficheiro) form.append("proof", ficheiro);
+
+const res = await fetch(
+  `${API_BASE}/api/public/courses/${encodeURIComponent(idOuSlug)}/enroll`,
+  {
+    method: "POST",
+    headers: API_KEY ? { "x-api-key": API_KEY } : undefined,
+    body: form,
+  }
+);
+```
+
+> Não defina `Content-Type` manualmente no `fetch` com `FormData` — o browser precisa de incluir o `boundary`. Não use `JSON.stringify` com um `File`; o ficheiro seria descartado.
 
 ### Exemplo de Resposta (`201 Created`)
 
@@ -288,15 +313,22 @@ export async function inscreverNaFormacao(
     studentEmail: string;
     studentPhone?: string;
     notes?: string;
-    proofUrl?: string;
+    proofFile?: File;
   }
 ) {
+  const form = new FormData();
+  form.append("studentName", dados.studentName);
+  form.append("studentEmail", dados.studentEmail);
+  if (dados.studentPhone) form.append("studentPhone", dados.studentPhone);
+  if (dados.notes) form.append("notes", dados.notes);
+  if (dados.proofFile) form.append("proof", dados.proofFile);
+
   const res = await fetch(
     `${API_BASE}/api/public/courses/${encodeURIComponent(idOuSlug)}/enroll`,
     {
       method: "POST",
-      headers: buildHeaders(),
-      body: JSON.stringify(dados),
+      headers: API_KEY ? { "x-api-key": API_KEY } : undefined,
+      body: form,
     }
   );
 

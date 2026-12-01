@@ -193,7 +193,7 @@ model CourseEnrollment {
   notes           String?          @db.Text
   status          EnrollmentStatus @default(PENDING)
   reviewMessage   String?          @db.Text
-  proofUrl        String?
+  proofUrl        String?          @db.Text
   reviewedAt      DateTime?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
