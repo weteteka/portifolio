@@ -213,7 +213,7 @@ Você pode usar qualquer uma das duas rotas equivalentes:
 
 Use `application/json` para inscrições sem comprovativo. Para pagamentos na plataforma, envie `multipart/form-data` com `payment` (JSON serializado) e `receiptFile`. O servidor guarda o ficheiro no Cloudinary e encaminha a URL (`proofUrl`) para a API de formações.
 
-Envie um `Idempotency-Key` único por inscrição e reutilize-o em todas as tentativas de repetição do mesmo pedido. O servidor também usa a combinação formação/e-mail como proteção adicional quando o header não é enviado.
+Envie um `Idempotency-Key` único por inscrição (por exemplo, `crypto.randomUUID()`) e reutilize-o apenas ao repetir exatamente o mesmo pedido. Não reutilize uma chave fixa entre inscrições diferentes. O servidor também usa a combinação formação/e-mail como proteção adicional quando o header não é enviado.
 
 ### Exemplo de Resposta (`201 Created`)
 

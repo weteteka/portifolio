@@ -467,10 +467,9 @@ export const coursesService = {
       );
     }
 
-    const keyMaterial =
-      suppliedKey || `${course.id}:${input.studentEmail.toLowerCase()}`;
+    const keyMaterial = `${course.id}:${input.studentEmail}:${suppliedKey || ""}`;
     const key = createHash("sha256")
-      .update(`public-course-enrollment:${course.id}:${keyMaterial}`)
+      .update(`public-course-enrollment:${keyMaterial}`)
       .digest("hex");
     const scopeKey = createHash("sha256")
       .update(`public-course-enrollment:${course.id}:${input.studentEmail}`)
