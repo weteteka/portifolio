@@ -1,3 +1,4 @@
+import { PROOF_UPLOAD_FOLDERS } from "@/lib/cloudinary";
 import {
   CourseLevel,
   CoursePricingType,
@@ -444,6 +445,7 @@ export function validateEnrollmentInput(raw: Record<string, unknown>): CreateEnr
     const segments = url.pathname.split("/").filter(Boolean);
     const resourceType = segments[1];
     const filename = segments[6] ?? "";
+    const folder = segments.slice(4, 6).join("/");
     const isPdf = filename.toLowerCase().endsWith(".pdf");
     const validPublicId =
       /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:\.(?:pdf|png|jpe?g|webp|gif))?$/i.test(
@@ -463,14 +465,13 @@ export function validateEnrollmentInput(raw: Record<string, unknown>): CreateEnr
       (resourceType === "image" || resourceType === "raw") &&
       segments[2] === "upload" &&
       /^v\d+$/.test(segments[3]) &&
-      segments[4] === "portfolio" &&
-      segments[5] === "proofs" &&
+      PROOF_UPLOAD_FOLDERS.some((allowedFolder) => allowedFolder === folder) &&
       validPublicId &&
       (isPdf ? resourceType === "raw" : resourceType === "image");
 
     if (!validCloudinaryUrl) {
       throw new CourseValidationError(
-        "URL do comprovativo inválida. Use um upload assinado no Cloudinary em portfolio/proofs."
+        "URL do comprovativo inválida. Use o URL retornado pelo upload assinado do Cloudinary."
       );
     }
 

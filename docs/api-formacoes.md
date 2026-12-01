@@ -217,7 +217,7 @@ O ficheiro nunca é enviado ao servidor da API. Para pagamentos na plataforma:
 2. Envie o ficheiro diretamente para o endpoint de upload do Cloudinary indicado pela assinatura.
 3. Envie a `secure_url` devolvida pelo Cloudinary como `proofUrl` na inscrição.
 
-O endpoint de assinatura limita o upload à pasta `portfolio/proofs`, a um nome aleatório e a formatos permitidos. O cliente deve limitar o ficheiro a 4 MB antes do upload. PDFs usam o tipo de recurso `raw`; imagens usam `image`. O servidor valida que `proofUrl` pertence ao Cloudinary configurado e à pasta de comprovativos antes de guardar a URL na base de dados.
+O endpoint de assinatura limita o upload à pasta `enrollments/receipts`, a um nome aleatório e a formatos permitidos. O cliente deve usar a pasta retornada na assinatura e limitar o ficheiro a 4 MB antes do upload. PDFs usam o tipo de recurso `raw`; imagens usam `image`. O servidor valida que `proofUrl` pertence ao Cloudinary configurado e a uma pasta de comprovativos antes de guardar a URL na base de dados. URLs existentes em `portfolio/proofs` continuam aceites.
 
 Para inscrições sem comprovativo, use `application/json`. Se usar `multipart/form-data` para incluir `payment`, envie `proofUrl` como texto e **não** inclua o ficheiro.
 

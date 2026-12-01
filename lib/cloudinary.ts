@@ -10,7 +10,12 @@ export interface CloudinaryConfig {
   apiSecret: string;
 }
 
-const PROOF_UPLOAD_FOLDER = "portfolio/proofs";
+export const PROOF_UPLOAD_FOLDERS = [
+  "enrollments/receipts",
+  "portfolio/proofs",
+] as const;
+
+const PROOF_UPLOAD_FOLDER = PROOF_UPLOAD_FOLDERS[0];
 
 const PROOF_UPLOAD_TYPES: Record<
   string,
