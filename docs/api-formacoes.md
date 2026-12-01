@@ -209,9 +209,30 @@ Você pode usar qualquer uma das duas rotas equivalentes:
 | `humanVerified` | `boolean` | Sim | Confirmação da verificação anti-robô |
 | `company` | `string` | Não (honeypot) | **Não exibir ao usuário.** Deixe vazio; bots que preenchem são ignorados |
 | `payment` | `string` (JSON) | Para formações pagas | Em `multipart/form-data`, contém parcela, canal e método |
-| `receiptFile` | `File` | Pagamento na plataforma | Comprovativo PDF/JPG/PNG/WEBP, até 4 MB; o servidor envia ao Cloudinary |
+| `proofUrl` | `string` | Pagamento na plataforma | URL `secure_url` do comprovativo enviado diretamente ao Cloudinary |
 
-Use `application/json` para inscrições sem comprovativo. Para pagamentos na plataforma, envie `multipart/form-data` com `payment` (JSON serializado) e `receiptFile`. O servidor guarda o ficheiro no Cloudinary e encaminha a URL (`proofUrl`) para a API de formações.
+O ficheiro nunca é enviado ao servidor da API. Para pagamentos na plataforma:
+
+1. Peça uma assinatura ao endpoint `POST /api/public/proofs/signature`, enviando o MIME type do ficheiro.
+2. Envie o ficheiro diretamente para o endpoint de upload do Cloudinary indicado pela assinatura.
+3. Envie a `secure_url` devolvida pelo Cloudinary como `proofUrl` na inscrição.
+
+O endpoint de assinatura limita o upload à pasta `portfolio/proofs`, a um nome aleatório e a formatos permitidos. O cliente deve limitar o ficheiro a 4 MB antes do upload. PDFs usam o tipo de recurso `raw`; imagens usam `image`. O servidor valida que `proofUrl` pertence ao Cloudinary configurado e à pasta de comprovativos antes de guardar a URL na base de dados.
+
+Para inscrições sem comprovativo, use `application/json`. Se usar `multipart/form-data` para incluir `payment`, envie `proofUrl` como texto e **não** inclua o ficheiro.
+
+### Obter assinatura para upload direto
+
+```http
+POST /api/public/proofs/signature
+Content-Type: application/json
+```
+
+```json
+{ "mimeType": "application/pdf" }
+```
+
+O endpoint aceita `application/pdf`, `image/png`, `image/jpeg`, `image/jpg`, `image/webp` e `image/gif`. A resposta contém `cloudName`, `apiKey`, `timestamp`, `folder`, `publicId`, `overwrite`, `allowedFormats`, `resourceType`, `signature` e `maxFileSize`. `apiKey` é a chave pública do Cloudinary; o segredo nunca é enviado ao navegador.
 
 Envie um `Idempotency-Key` único por inscrição (por exemplo, `crypto.randomUUID()`) e reutilize-o apenas ao repetir exatamente o mesmo pedido. Não reutilize uma chave fixa entre inscrições diferentes. O servidor também usa a combinação formação/e-mail como proteção adicional quando o header não é enviado.
 
@@ -255,6 +276,47 @@ function buildHeaders(extra?: HeadersInit): HeadersInit {
     ...(API_KEY ? { "x-api-key": API_KEY } : {}),
     ...extra,
   };
+}
+
+async function uploadComprovativo(file: File): Promise<string> {
+  if (file.size === 0 || file.size > 4 * 1024 * 1024) {
+    throw new Error("O comprovativo deve ter entre 1 byte e 4 MB.");
+  }
+
+  const signatureResponse = await fetch(
+    `${API_BASE}/api/public/proofs/signature`,
+    {
+      method: "POST",
+      headers: buildHeaders(),
+      body: JSON.stringify({ mimeType: file.type }),
+      cache: "no-store",
+    }
+  );
+  const signature = await signatureResponse.json();
+  if (!signatureResponse.ok) {
+    throw new Error(signature.error || "Não foi possível iniciar o upload.");
+  }
+
+  const uploadData = new FormData();
+  uploadData.set("file", file);
+  uploadData.set("api_key", signature.apiKey);
+  uploadData.set("timestamp", String(signature.timestamp));
+  uploadData.set("folder", signature.folder);
+  uploadData.set("public_id", signature.publicId);
+  uploadData.set("overwrite", String(signature.overwrite));
+  uploadData.set("allowed_formats", signature.allowedFormats);
+  uploadData.set("signature", signature.signature);
+
+  const uploadResponse = await fetch(
+    `https://api.cloudinary.com/v1_1/${encodeURIComponent(signature.cloudName)}/${signature.resourceType}/upload`,
+    { method: "POST", body: uploadData }
+  );
+  const uploaded = await uploadResponse.json();
+  if (!uploadResponse.ok || typeof uploaded.secure_url !== "string") {
+    throw new Error(uploaded.error?.message || "Falha no upload para o Cloudinary.");
+  }
+
+  return uploaded.secure_url;
 }
 
 export async function listarFormacoes(level?: "BASIC_INTERMEDIATE" | "ADVANCED") {
@@ -307,6 +369,9 @@ export async function inscreverNaFormacao(
   },
   idempotencyKey: string
 ) {
+  const proofUrl = dados.receiptFile
+    ? await uploadComprovativo(dados.receiptFile)
+    : null;
   const formData = new FormData();
   formData.set("studentName", dados.studentName);
   formData.set("studentEmail", dados.studentEmail);
@@ -315,7 +380,7 @@ export async function inscreverNaFormacao(
   formData.set("acceptedTerms", String(dados.acceptedTerms));
   formData.set("humanVerified", "true");
   if (dados.payment) formData.set("payment", JSON.stringify(dados.payment));
-  if (dados.receiptFile) formData.set("receiptFile", dados.receiptFile);
+  if (proofUrl) formData.set("proofUrl", proofUrl);
 
   const res = await fetch(
     `${API_BASE}/api/public/courses/${encodeURIComponent(idOuSlug)}/enroll`,

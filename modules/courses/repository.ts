@@ -362,18 +362,6 @@ export const coursesRepository = {
     return prisma.courseEnrollment.findUnique({ where: { id } });
   },
 
-  async updateEnrollmentProof(
-    id: string,
-    proofUrl: string
-  ): Promise<CourseEnrollmentDTO> {
-    const updated = await prisma.courseEnrollment.update({
-      where: { id },
-      data: { proofUrl },
-    });
-
-    return mapEnrollmentToDTO(updated);
-  },
-
   async findEnrollmentWithCourseById(id: string): Promise<{
     enrollment: CourseEnrollmentDTO;
     course: {

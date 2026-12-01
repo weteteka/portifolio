@@ -10,6 +10,44 @@ export interface CloudinaryConfig {
   apiSecret: string;
 }
 
+const PROOF_UPLOAD_FOLDER = "portfolio/proofs";
+
+const PROOF_UPLOAD_TYPES: Record<
+  string,
+  { resourceType: "image" | "raw"; extension: string; allowedFormats: string }
+> = {
+  "application/pdf": {
+    resourceType: "raw",
+    extension: "pdf",
+    allowedFormats: "pdf",
+  },
+  "image/png": {
+    resourceType: "image",
+    extension: "png",
+    allowedFormats: "png",
+  },
+  "image/jpeg": {
+    resourceType: "image",
+    extension: "jpg",
+    allowedFormats: "jpg,jpeg",
+  },
+  "image/jpg": {
+    resourceType: "image",
+    extension: "jpg",
+    allowedFormats: "jpg,jpeg",
+  },
+  "image/gif": {
+    resourceType: "image",
+    extension: "gif",
+    allowedFormats: "gif",
+  },
+  "image/webp": {
+    resourceType: "image",
+    extension: "webp",
+    allowedFormats: "webp",
+  },
+};
+
 export function getCloudinaryConfig(): CloudinaryConfig | null {
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
   const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
@@ -38,6 +76,41 @@ function cloudinarySignature(
   return createHash("sha1")
     .update(`${serialized}${apiSecret}`)
     .digest("hex");
+}
+
+export function createProofUploadSignature(
+  config: CloudinaryConfig,
+  mimeType: string
+) {
+  const uploadType = PROOF_UPLOAD_TYPES[mimeType.toLowerCase()];
+  if (!uploadType) {
+    throw new Error("PROOF_MIME_UNSUPPORTED");
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const publicId = `${randomUUID()}${
+    uploadType.resourceType === "raw" ? `.${uploadType.extension}` : ""
+  }`;
+  const params = {
+    allowed_formats: uploadType.allowedFormats,
+    folder: PROOF_UPLOAD_FOLDER,
+    overwrite: "false",
+    public_id: publicId,
+    timestamp: String(timestamp),
+  };
+
+  return {
+    cloudName: config.cloudName,
+    apiKey: config.apiKey,
+    timestamp,
+    folder: PROOF_UPLOAD_FOLDER,
+    publicId,
+    overwrite: false,
+    allowedFormats: uploadType.allowedFormats,
+    resourceType: uploadType.resourceType,
+    signature: cloudinarySignature(params, config.apiSecret),
+    maxFileSize: 4 * 1024 * 1024,
+  };
 }
 
 export async function uploadToCloudinary(

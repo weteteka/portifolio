@@ -427,19 +427,54 @@ export function validateEnrollmentInput(raw: Record<string, unknown>): CreateEnr
   let proofUrl: string | null = null;
   if (typeof rawProof === "string" && rawProof.trim()) {
     const trimmed = rawProof.trim();
-    const isHttpOrRelative =
-      /^https?:\/\/\S+$/i.test(trimmed) || trimmed.startsWith("/");
-    const isSafeDataUri =
-      /^data:(?:image\/(?:png|jpeg|jpg|webp|gif)|application\/pdf);base64,[a-z0-9+/=]+$/i.test(
-        trimmed
-      );
+    if (trimmed.length > 2000) {
+      throw new CourseValidationError("URL do comprovativo inválida.");
+    }
 
-    if (!isHttpOrRelative && !isSafeDataUri) {
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+    let url: URL;
+    try {
+      url = new URL(trimmed);
+    } catch {
       throw new CourseValidationError(
-        "URL do comprovativo inválida. Use uma URL http(s) válida."
+        "URL do comprovativo inválida. Envie a URL segura retornada pelo Cloudinary."
       );
     }
-    proofUrl = isSafeDataUri ? trimmed : trimmed.slice(0, 2000);
+
+    const segments = url.pathname.split("/").filter(Boolean);
+    const resourceType = segments[1];
+    const filename = segments[6] ?? "";
+    const isPdf = filename.toLowerCase().endsWith(".pdf");
+    const validPublicId =
+      /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:\.(?:pdf|png|jpe?g|webp|gif))?$/i.test(
+        filename
+      );
+    const validCloudinaryUrl =
+      Boolean(cloudName) &&
+      url.protocol === "https:" &&
+      url.hostname === "res.cloudinary.com" &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      !url.search &&
+      !url.hash &&
+      segments.length === 7 &&
+      segments[0] === cloudName &&
+      (resourceType === "image" || resourceType === "raw") &&
+      segments[2] === "upload" &&
+      /^v\d+$/.test(segments[3]) &&
+      segments[4] === "portfolio" &&
+      segments[5] === "proofs" &&
+      validPublicId &&
+      (isPdf ? resourceType === "raw" : resourceType === "image");
+
+    if (!validCloudinaryUrl) {
+      throw new CourseValidationError(
+        "URL do comprovativo inválida. Use um upload assinado no Cloudinary em portfolio/proofs."
+      );
+    }
+
+    proofUrl = trimmed;
   }
 
   return {

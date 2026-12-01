@@ -6,7 +6,6 @@ import {
   rateLimitResponse,
 } from "@/lib/rate-limit";
 import { CourseValidationError } from "./validators";
-import { detectProofMime, MAX_PROOF_FILE_BYTES } from "./proofs";
 
 const RATE_WINDOW_MS = 60_000;
 
@@ -134,17 +133,6 @@ export function handleCourseApiError(
   );
 }
 
-function isUploadedBlob(value: FormDataEntryValue): value is File {
-  return (
-    typeof value !== "string" &&
-    typeof value === "object" &&
-    value !== null &&
-    typeof value.arrayBuffer === "function" &&
-    typeof value.size === "number" &&
-    value.size > 0
-  );
-}
-
 export async function parsePublicEnrollmentBody(
   request: Request
 ): Promise<Record<string, unknown>> {
@@ -153,39 +141,18 @@ export async function parsePublicEnrollmentBody(
   if (contentType.includes("multipart/form-data")) {
     const formData = await request.formData();
     const body: Record<string, unknown> = {};
-    const uploadedFiles = Array.from(formData.values()).filter(isUploadedBlob);
+    const uploadedFiles = Array.from(formData.values()).filter(
+      (value) => typeof value !== "string"
+    );
 
-    if (uploadedFiles.length > 1) {
+    if (uploadedFiles.length > 0) {
       throw new CourseValidationError(
-        "Envie apenas um comprovativo de pagamento."
+        "O servidor não recebe ficheiros. Envie o comprovativo diretamente ao Cloudinary e informe a URL em proofUrl."
       );
     }
 
     for (const [key, value] of formData.entries()) {
-      if (typeof value === "string") {
-        body[key] = value;
-        continue;
-      }
-
-      if (!isUploadedBlob(value)) {
-        continue;
-      }
-
-      if (value.size > MAX_PROOF_FILE_BYTES) {
-        throw new CourseValidationError(
-          "O comprovativo deve ter no máximo 4 MB."
-        );
-      }
-
-      const buffer = Buffer.from(await value.arrayBuffer());
-      const mimeType = detectProofMime(buffer);
-      if (!mimeType) {
-        throw new CourseValidationError(
-          "Formato de comprovativo inválido. Envie PNG, JPG, WEBP ou PDF."
-        );
-      }
-
-      body.proofUrl = `data:${mimeType};base64,${buffer.toString("base64")}`;
+      if (typeof value === "string") body[key] = value;
     }
 
     return body;

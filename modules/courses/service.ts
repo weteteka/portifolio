@@ -1,7 +1,5 @@
 import { createHash } from "node:crypto";
-import { persistPublicFile } from "@/lib/cloudinary";
 import { prisma } from "@/lib/prisma";
-import { detectProofMime, MAX_PROOF_FILE_BYTES } from "./proofs";
 import { coursesRepository, mapEnrollmentToDTO } from "./repository";
 import {
   buildWhatsAppLink,
@@ -156,60 +154,6 @@ async function reserveEnrollmentIdempotency(
   );
 }
 
-async function persistEnrollmentProof(
-  proofUrl: string | null
-): Promise<string | null> {
-  if (!proofUrl) return null;
-  if (!proofUrl.startsWith("data:")) return proofUrl;
-
-  const maxDataUriLength = Math.ceil(MAX_PROOF_FILE_BYTES / 3) * 4 + 64;
-  const match = /^data:([^;]+);base64,([a-z0-9+/=]+)$/i.exec(proofUrl);
-  if (!match || proofUrl.length > maxDataUriLength) {
-    throw new CourseValidationError("O comprovativo enviado é inválido.");
-  }
-
-  const bytes = Buffer.from(match[2], "base64");
-  const detectedMime = detectProofMime(bytes);
-  const declaredMime =
-    match[1].toLowerCase() === "image/jpg"
-      ? "image/jpeg"
-      : match[1].toLowerCase();
-  if (
-    bytes.length > MAX_PROOF_FILE_BYTES ||
-    !detectedMime ||
-    detectedMime !== declaredMime
-  ) {
-    throw new CourseValidationError(
-      "Formato de comprovativo inválido. Envie PNG, JPG, WEBP ou PDF."
-    );
-  }
-
-  try {
-    const result = await persistPublicFile(
-      bytes,
-      detectedMime,
-      "portfolio/proofs"
-    );
-    return result.url;
-  } catch (error) {
-    const message = (error as Error).message;
-    if (message === "CLOUDINARY_INCOMPLETE" || message === "CLOUDINARY_REQUIRED") {
-      if (process.env.VERCEL) {
-        throw new CourseValidationError(
-          "Não foi possível guardar o comprovativo. Configure o Cloudinary neste ambiente.",
-          503
-        );
-      }
-      return proofUrl;
-    }
-    console.error("Enrollment proof upload error:", error);
-    throw new CourseValidationError(
-      "Erro ao enviar o comprovativo de pagamento.",
-      502
-    );
-  }
-}
-
 function buildTrackingUrl(
   enrollmentId: string,
   frontendOrigin?: string | null
@@ -298,42 +242,6 @@ export const coursesService = {
     }
 
     return { redirectUrl: proofUrl, filename, kind };
-  },
-
-  async replaceEnrollmentProof(
-    enrollmentId: string,
-    bytes: Buffer
-  ): Promise<CourseEnrollmentDTO> {
-    const existing = await coursesRepository.findEnrollmentById(enrollmentId);
-    if (!existing) {
-      throw new CourseValidationError("Inscrição não encontrada.", 404);
-    }
-
-    try {
-      const result = await persistPublicFile(
-        bytes,
-        "application/pdf",
-        "portfolio/proofs"
-      );
-      return await coursesRepository.updateEnrollmentProof(
-        enrollmentId,
-        result.url
-      );
-    } catch (error) {
-      const message = (error as Error).message;
-      if (message === "CLOUDINARY_INCOMPLETE" || message === "CLOUDINARY_REQUIRED") {
-        throw new CourseValidationError(
-          "Não foi possível guardar o comprovativo. Configure o Cloudinary neste ambiente.",
-          503
-        );
-      }
-
-      console.error("Enrollment proof replacement error:", error);
-      throw new CourseValidationError(
-        "Erro ao substituir o comprovativo de pagamento.",
-        502
-      );
-    }
   },
 
   async createCourse(rawInput: Record<string, unknown>): Promise<CourseDTO> {
@@ -576,7 +484,6 @@ export const coursesService = {
         paymentMethods.find((m) => Boolean(m.phone))?.phone ||
         null;
 
-      input.proofUrl = await persistEnrollmentProof(input.proofUrl ?? null);
       const result = await prisma.$transaction(async (transaction) => {
         const created = await coursesRepository.createEnrollment(
           course.id,
