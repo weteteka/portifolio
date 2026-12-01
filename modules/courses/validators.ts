@@ -414,13 +414,15 @@ export function validateEnrollmentInput(raw: Record<string, unknown>): CreateEnr
       ? raw.notes.trim().slice(0, 1000)
       : null;
 
-  const rawProof =
-    raw.proofUrl ??
-    raw.comprovativoUrl ??
-    raw.paymentProofUrl ??
-    raw.proof_url ??
-    raw.comprovativo ??
-    raw.proof;
+  const rawProof = Object.entries(raw).find(([key, value]) => {
+    const normalizedKey = key.toLowerCase().replace(/[_-]/g, "");
+    const isProofField =
+      /^(?:proof|paymentproof|comprovativo|comprovante|receipt|recibo)(?:url|file)?$/.test(
+        normalizedKey
+      ) || normalizedKey === "file";
+
+    return isProofField && typeof value === "string";
+  })?.[1];
 
   let proofUrl: string | null = null;
   if (typeof rawProof === "string" && rawProof.trim()) {

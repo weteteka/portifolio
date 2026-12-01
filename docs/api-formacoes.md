@@ -205,12 +205,12 @@ Você pode usar qualquer uma das duas rotas equivalentes:
 | `studentEmail` | `string` | Sim | E-mail válido do aluno |
 | `studentPhone` | `string` | Não | Telefone / WhatsApp (máx. 40 caracteres) |
 | `notes` | `string` | Não | Observação ou motivação (máx. 1000 caracteres) |
-| `proofUrl` | `string` | Não | URL http(s) do comprovativo **já hospedado**. Prefira `multipart` abaixo. |
+| `proofUrl` | `string` | Não | URL http(s) ou Data URL base64 do comprovativo. Prefira `multipart` abaixo. |
 | `company` | `string` | Não (honeypot) | **Não exibir ao usuário.** Deixe vazio; bots que preenchem são ignorados |
 
 ### Body (`multipart/form-data`) — recomendado para comprovativo
 
-Envie os mesmos campos do JSON **e o ficheiro** (PNG, JPG, WEBP ou PDF, máx. 4 MB) num destes nomes: `proof`, `proofFile`, `comprovativo`, `file`.
+Envie os mesmos campos do JSON e um único ficheiro (PNG, JPG, WEBP ou PDF, máx. 4 MB). O nome do campo do ficheiro não altera o armazenamento do comprovativo.
 
 ```ts
 const form = new FormData();
@@ -242,7 +242,8 @@ const res = await fetch(
     "id": "uuid-da-inscricao",
     "courseId": "uuid-do-curso",
     "status": "PENDING",
-    "createdAt": "2026-04-02T14:30:00.000Z"
+    "createdAt": "2026-04-02T14:30:00.000Z",
+    "hasProof": true
   }
 }
 ```

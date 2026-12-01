@@ -61,6 +61,7 @@ export async function POST(
           courseId: enrollment.courseId,
           status: enrollment.status,
           createdAt: enrollment.createdAt,
+          hasProof: enrollment.hasProof,
         },
       },
       201,

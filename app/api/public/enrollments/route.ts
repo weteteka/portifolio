@@ -67,6 +67,7 @@ export async function POST(request: NextRequest) {
           courseId: enrollment.courseId,
           status: enrollment.status,
           createdAt: enrollment.createdAt,
+          hasProof: enrollment.hasProof,
         },
       },
       201,
