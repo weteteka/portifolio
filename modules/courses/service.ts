@@ -38,6 +38,21 @@ export function groupCoursesByLevel<T extends { level: CourseLevel }>(
   };
 }
 
+function buildTrackingUrl(
+  enrollmentId: string,
+  frontendOrigin?: string | null
+): string | null {
+  const configured = process.env.COURSES_FRONTEND_URL?.trim();
+  const candidate =
+    configured ||
+    (frontendOrigin && /^https?:\/\/[^/\s]+$/i.test(frontendOrigin.trim())
+      ? frontendOrigin.trim()
+      : null);
+
+  if (!candidate) return null;
+  return `${candidate.replace(/\/+$/, "")}/acompanhar/${enrollmentId}`;
+}
+
 export const coursesService = {
   // ---- Admin operations ----
   async listAdminCourses(): Promise<{
@@ -167,6 +182,7 @@ export const coursesService = {
       (status !== existing.status || Boolean(reviewMessage?.trim()))
     ) {
       const level = course.level as CourseLevel;
+      const trackingUrl = buildTrackingUrl(updated.id);
       await notifyEnrollmentReviewed(
         {
           name: course.name,
@@ -179,7 +195,8 @@ export const coursesService = {
           startDate: course.startDate ? course.startDate.toISOString() : null,
         },
         updated,
-        reviewMessage ?? null
+        reviewMessage ?? null,
+        trackingUrl
       );
     }
 
@@ -223,8 +240,13 @@ export const coursesService = {
 
   async createPublicEnrollment(
     courseIdOrSlug: string,
-    rawInput: Record<string, unknown>
-  ): Promise<{ enrollment: CourseEnrollmentDTO; whatsappUrl: string | null }> {
+    rawInput: Record<string, unknown>,
+    frontendOrigin?: string | null
+  ): Promise<{
+    enrollment: CourseEnrollmentDTO;
+    whatsappUrl: string | null;
+    trackingUrl: string | null;
+  }> {
     const course = await coursesRepository.findPublicByIdOrSlug(courseIdOrSlug);
     if (!course) {
       throw new CourseValidationError(
@@ -254,13 +276,15 @@ export const coursesService = {
     }
 
     const created = await coursesRepository.createEnrollment(course.id, input);
+    const trackingUrl = buildTrackingUrl(created.id, frontendOrigin);
 
     const [paymentMethods] = await Promise.all([
       coursesRepository.findActivePaymentMethods(),
       notifyEnrollmentCreated(
         course,
         created,
-        process.env.COURSES_ADMIN_NOTIFY_EMAIL || null
+        process.env.COURSES_ADMIN_NOTIFY_EMAIL || null,
+        trackingUrl
       ),
     ]);
 
@@ -272,17 +296,27 @@ export const coursesService = {
 
     const waMessage = [
       `Olá! Acabei de me inscrever na formação *${course.name}* (${course.modality}).`,
+      `ID da Inscrição: ${created.id}`,
       `Nome: ${created.studentName}`,
       `E-mail: ${created.studentEmail}`,
       created.studentPhone ? `Telefone: ${created.studentPhone}` : null,
       created.proofUrl ? `Comprovativo: ${created.proofUrl}` : null,
+      trackingUrl ? `Acompanhar inscrição: ${trackingUrl}` : null,
     ]
       .filter(Boolean)
       .join("\n");
 
     const whatsappUrl = buildWhatsAppLink(configuredWhatsApp, waMessage);
 
-    return { enrollment: created, whatsappUrl };
+    return { enrollment: created, whatsappUrl, trackingUrl };
+  },
+
+  async getPublicEnrollment(id: string) {
+    const data = await coursesRepository.findEnrollmentWithCourseById(id);
+    if (!data) {
+      throw new CourseValidationError("Inscrição não encontrada.", 404);
+    }
+    return data;
   },
 
   // ---- Payment Methods ----

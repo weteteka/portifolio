@@ -331,6 +331,47 @@ export const coursesRepository = {
     return prisma.courseEnrollment.findUnique({ where: { id } });
   },
 
+  async findEnrollmentWithCourseById(id: string): Promise<{
+    enrollment: CourseEnrollmentDTO;
+    course: {
+      id: string;
+      slug: string;
+      name: string;
+      modality: string;
+      location: string;
+      schedule: string;
+      startDate: string | null;
+      endDate: string | null;
+      pricingType: CoursePricingType;
+      finalPrice: number;
+    };
+  } | null> {
+    const row = await prisma.courseEnrollment.findUnique({
+      where: { id },
+      include: { course: true },
+    });
+    if (!row) return null;
+
+    const pricingType = row.course.pricingType as CoursePricingType;
+    const price = Number(row.course.price);
+
+    return {
+      enrollment: mapEnrollmentToDTO(row),
+      course: {
+        id: row.course.id,
+        slug: row.course.slug,
+        name: row.course.name,
+        modality: row.course.modality,
+        location: row.course.location,
+        schedule: row.course.schedule,
+        startDate: row.course.startDate ? row.course.startDate.toISOString() : null,
+        endDate: row.course.endDate ? row.course.endDate.toISOString() : null,
+        pricingType,
+        finalPrice: calculateFinalPrice(pricingType, price, row.course.discount),
+      },
+    };
+  },
+
   async findEnrollmentByCourseAndEmail(
     courseId: string,
     studentEmail: string

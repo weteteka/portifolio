@@ -309,7 +309,7 @@ export async function inscreverNaFormacao(
 }
 ```
 
-> Na resposta de `POST /api/public/courses/{id}/enroll` (e `POST /api/public/enrollments`), o back-end retorna também `whatsappUrl` (`https://wa.me/2449xxxxxxxx?text=...` ou `null` se nenhum número estiver configurado), pronto para ser usado diretamente no front-end:
+> Na resposta de `POST /api/public/courses/{id}/enroll` (e `POST /api/public/enrollments`), o back-end retorna também `whatsappUrl` (`https://wa.me/2449xxxxxxxx?text=...`) e `trackingUrl` (`{COURSES_FRONTEND_URL}/acompanhar/{enrollmentId}`), pronto para ser usado diretamente no front-end:
 > ```tsx
 > {result.whatsappUrl && (
 >   <a href={result.whatsappUrl} target="_blank" rel="noopener noreferrer">
@@ -317,3 +317,15 @@ export async function inscreverNaFormacao(
 >   </a>
 > )}
 > ```
+
+---
+
+## 4. Consultar Estado da Inscrição
+
+Permite consultar uma inscrição pelo `id` (usado na página `/acompanhar/{id}` do front-end):
+
+```http
+GET /api/public/enrollments/{id}
+```
+
+Retorna `{ enrollment, course }` com `status` (`PENDING` | `APPROVED` | `REJECTED`), `reviewMessage`, `reviewedAt`, `proofUrl` e os dados da formação.

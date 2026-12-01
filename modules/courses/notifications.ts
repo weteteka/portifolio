@@ -152,15 +152,19 @@ async function sendWhatsAppNotification(
 export async function notifyEnrollmentCreated(
   course: PublicCourseDTO | CourseSummaryForNotification,
   enrollment: CourseEnrollmentDTO,
-  adminEmail?: string | null
+  adminEmail?: string | null,
+  trackingUrl?: string | null
 ): Promise<{ emailSent: boolean; whatsappSent: boolean }> {
   const tasks: Promise<unknown>[] = [];
   let emailSent = false;
   let whatsappSent = false;
 
+  const safeTrackingUrl = trackingUrl ? escapeHtml(trackingUrl) : null;
+
   if (isBrevoReady()) {
     const safeStudent = escapeHtml(enrollment.studentName);
     const safeCourse = escapeHtml(course.name);
+    const safeId = escapeHtml(enrollment.id);
 
     tasks.push(
       sendEmailViaBrevo({
@@ -169,19 +173,27 @@ export async function notifyEnrollmentCreated(
         htmlContent: [
           `<p>Olá <strong>${safeStudent}</strong>,</p>`,
           `<p>Recebemos a sua inscrição para a formação <strong>${safeCourse}</strong>.</p>`,
-          `<p><strong>Modalidade:</strong> ${escapeHtml(course.modality)} (${escapeHtml(course.location)})<br />`,
+          `<p><strong>Código da Inscrição (ID):</strong> <code>${safeId}</code><br />`,
+          `<strong>Modalidade:</strong> ${escapeHtml(course.modality)} (${escapeHtml(course.location)})<br />`,
           `<strong>Horário:</strong> ${escapeHtml(course.schedule)}</p>`,
+          safeTrackingUrl
+            ? `<p>Acompanhe o estado da sua inscrição aqui: <a href="${safeTrackingUrl}" target="_blank" rel="noopener noreferrer">${safeTrackingUrl}</a></p>`
+            : "",
           `<p>A sua inscrição está <strong>pendente de aprovação</strong>. Você receberá uma nova notificação assim que for analisada.</p>`,
         ].join(""),
         textContent: [
           `Olá ${enrollment.studentName},`,
           "",
           `Recebemos a sua inscrição para a formação "${course.name}".`,
+          `Código da Inscrição (ID): ${enrollment.id}`,
           `Modalidade: ${course.modality} (${course.location})`,
           `Horário: ${course.schedule}`,
+          trackingUrl ? `Acompanhar inscrição: ${trackingUrl}` : "",
           "",
           "A sua inscrição está pendente de aprovação. Você receberá uma nova notificação assim que for analisada.",
-        ].join("\n"),
+        ]
+          .filter(Boolean)
+          .join("\n"),
       }).then((ok) => {
         emailSent = ok;
       })
@@ -222,8 +234,12 @@ export async function notifyEnrollmentCreated(
     const waText = [
       `Olá ${enrollment.studentName}!`,
       `Recebemos a sua inscrição na formação *${course.name}* (${course.modality}).`,
+      `Código da Inscrição (ID): ${enrollment.id}`,
       `Status atual: Pendente de aprovação.`,
-    ].join("\n");
+      trackingUrl ? `Acompanhar inscrição: ${trackingUrl}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
 
     tasks.push(
       sendWhatsAppNotification(enrollment.studentPhone, waText).then((ok) => {
@@ -245,7 +261,8 @@ export async function notifyEnrollmentCreated(
 export async function notifyEnrollmentReviewed(
   course: CourseSummaryForNotification & { level?: CourseLevel },
   enrollment: CourseEnrollmentDTO,
-  reviewMessage?: string | null
+  reviewMessage?: string | null,
+  trackingUrl?: string | null
 ): Promise<{ emailSent: boolean; whatsappSent: boolean }> {
   if (enrollment.status === "PENDING") {
     return { emailSent: false, whatsappSent: false };
@@ -262,6 +279,8 @@ export async function notifyEnrollmentReviewed(
   const customMsgText = reviewMessage?.trim()
     ? `\nMensagem: ${reviewMessage.trim()}`
     : "";
+  const safeTrackingUrl = trackingUrl ? escapeHtml(trackingUrl) : null;
+  const safeId = escapeHtml(enrollment.id);
 
   if (isBrevoReady()) {
     const safeStudent = escapeHtml(enrollment.studentName);
@@ -274,15 +293,23 @@ export async function notifyEnrollmentReviewed(
       ? [
           `<p>Olá <strong>${safeStudent}</strong>,</p>`,
           `<p>A sua inscrição na formação <strong>${safeCourse}</strong> foi <strong>APROVADA</strong>!</p>`,
-          `<p><strong>Local / Modalidade:</strong> ${escapeHtml(course.modality)} — ${escapeHtml(course.location)}<br />`,
+          `<p><strong>Código da Inscrição (ID):</strong> <code>${safeId}</code><br />`,
+          `<strong>Local / Modalidade:</strong> ${escapeHtml(course.modality)} — ${escapeHtml(course.location)}<br />`,
           `<strong>Horário:</strong> ${escapeHtml(course.schedule)}</p>`,
           customMsgHtml,
+          safeTrackingUrl
+            ? `<p>Consulte os detalhes da sua inscrição aqui: <a href="${safeTrackingUrl}" target="_blank" rel="noopener noreferrer">${safeTrackingUrl}</a></p>`
+            : "",
           `<p>Nos vemos nas aulas!</p>`,
         ].join("")
       : [
           `<p>Olá <strong>${safeStudent}</strong>,</p>`,
           `<p>Infelizmente a sua inscrição na formação <strong>${safeCourse}</strong> não foi aprovada desta vez.</p>`,
+          `<p><strong>Código da Inscrição (ID):</strong> <code>${safeId}</code></p>`,
           customMsgHtml,
+          safeTrackingUrl
+            ? `<p>Consulte os detalhes da sua inscrição aqui: <a href="${safeTrackingUrl}" target="_blank" rel="noopener noreferrer">${safeTrackingUrl}</a></p>`
+            : "",
           `<p>Agradecemos o seu interesse e esperamos vê-lo em próximas turmas.</p>`,
         ].join("");
 
@@ -291,19 +318,27 @@ export async function notifyEnrollmentReviewed(
           `Olá ${enrollment.studentName},`,
           "",
           `A sua inscrição na formação "${course.name}" foi APROVADA!`,
+          `Código da Inscrição (ID): ${enrollment.id}`,
           `Local / Modalidade: ${course.modality} — ${course.location}`,
           `Horário: ${course.schedule}`,
           customMsgText,
+          trackingUrl ? `Consultar inscrição: ${trackingUrl}` : "",
           "",
           "Nos vemos nas aulas!",
-        ].join("\n")
+        ]
+          .filter(Boolean)
+          .join("\n")
       : [
           `Olá ${enrollment.studentName},`,
           "",
           `Infelizmente a sua inscrição na formação "${course.name}" não foi aprovada desta vez.`,
+          `Código da Inscrição (ID): ${enrollment.id}`,
           customMsgText,
+          trackingUrl ? `Consultar inscrição: ${trackingUrl}` : "",
           "Agradecemos o seu interesse e esperamos vê-lo em próximas turmas.",
-        ].join("\n");
+        ]
+          .filter(Boolean)
+          .join("\n");
 
     tasks.push(
       sendEmailViaBrevo({
@@ -322,16 +357,20 @@ export async function notifyEnrollmentReviewed(
       ? [
           `Olá ${enrollment.studentName}!`,
           `Sua inscrição na formação *${course.name}* foi *APROVADA*!`,
+          `ID da Inscrição: ${enrollment.id}`,
           `Local: ${course.modality} - ${course.location}`,
           `Horário: ${course.schedule}`,
           customMsgText ? `\n${customMsgText.trim()}` : "",
+          trackingUrl ? `Acompanhar: ${trackingUrl}` : "",
         ]
           .filter(Boolean)
           .join("\n")
       : [
           `Olá ${enrollment.studentName},`,
           `Sua inscrição na formação *${course.name}* não foi aprovada desta vez. Agradecemos o interesse!`,
+          `ID da Inscrição: ${enrollment.id}`,
           customMsgText ? `\n${customMsgText.trim()}` : "",
+          trackingUrl ? `Acompanhar: ${trackingUrl}` : "",
         ]
           .filter(Boolean)
           .join("\n");

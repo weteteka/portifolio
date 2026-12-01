@@ -39,16 +39,19 @@ export async function POST(
 
   try {
     const { id } = await context.params;
-    const { enrollment, whatsappUrl } = await coursesService.createPublicEnrollment(
-      id,
-      body
-    );
+    const { enrollment, whatsappUrl, trackingUrl } =
+      await coursesService.createPublicEnrollment(
+        id,
+        body,
+        request.headers.get("origin")
+      );
     return jsonPublic(
       request,
       {
         success: true,
         message: "Inscrição realizada com sucesso! Aguarde a aprovação.",
         whatsappUrl,
+        trackingUrl,
         enrollment: {
           id: enrollment.id,
           courseId: enrollment.courseId,
