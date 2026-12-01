@@ -1,5 +1,6 @@
 import { coursesRepository } from "./repository";
 import {
+  buildWhatsAppLink,
   notifyEnrollmentCreated,
   notifyEnrollmentReviewed,
 } from "./notifications";
@@ -223,7 +224,7 @@ export const coursesService = {
   async createPublicEnrollment(
     courseIdOrSlug: string,
     rawInput: Record<string, unknown>
-  ): Promise<CourseEnrollmentDTO> {
+  ): Promise<{ enrollment: CourseEnrollmentDTO; whatsappUrl: string | null }> {
     const course = await coursesRepository.findPublicByIdOrSlug(courseIdOrSlug);
     if (!course) {
       throw new CourseValidationError(
@@ -253,12 +254,35 @@ export const coursesService = {
     }
 
     const created = await coursesRepository.createEnrollment(course.id, input);
-    await notifyEnrollmentCreated(
-      course,
-      created,
-      process.env.COURSES_ADMIN_NOTIFY_EMAIL || null
-    );
-    return created;
+
+    const [paymentMethods] = await Promise.all([
+      coursesRepository.findActivePaymentMethods(),
+      notifyEnrollmentCreated(
+        course,
+        created,
+        process.env.COURSES_ADMIN_NOTIFY_EMAIL || null
+      ),
+    ]);
+
+    const configuredWhatsApp =
+      process.env.COURSES_WHATSAPP_NUMBER?.trim() ||
+      process.env.WHATSAPP_NUMBER?.trim() ||
+      paymentMethods.find((m) => Boolean(m.phone))?.phone ||
+      null;
+
+    const waMessage = [
+      `Olá! Acabei de me inscrever na formação *${course.name}* (${course.modality}).`,
+      `Nome: ${created.studentName}`,
+      `E-mail: ${created.studentEmail}`,
+      created.studentPhone ? `Telefone: ${created.studentPhone}` : null,
+      created.proofUrl ? `Comprovativo: ${created.proofUrl}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const whatsappUrl = buildWhatsAppLink(configuredWhatsApp, waMessage);
+
+    return { enrollment: created, whatsappUrl };
   },
 
   // ---- Payment Methods ----

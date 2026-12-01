@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const enrollment = await coursesService.createPublicEnrollment(
+    const { enrollment, whatsappUrl } = await coursesService.createPublicEnrollment(
       courseId,
       body
     );
@@ -54,6 +54,7 @@ export async function POST(request: NextRequest) {
       {
         success: true,
         message: "Inscrição realizada com sucesso! Aguarde a aprovação.",
+        whatsappUrl,
         enrollment: {
           id: enrollment.id,
           courseId: enrollment.courseId,

@@ -308,3 +308,12 @@ export async function inscreverNaFormacao(
   return result;
 }
 ```
+
+> Na resposta de `POST /api/public/courses/{id}/enroll` (e `POST /api/public/enrollments`), o back-end retorna também `whatsappUrl` (`https://wa.me/2449xxxxxxxx?text=...` ou `null` se nenhum número estiver configurado), pronto para ser usado diretamente no front-end:
+> ```tsx
+> {result.whatsappUrl && (
+>   <a href={result.whatsappUrl} target="_blank" rel="noopener noreferrer">
+>     Confirmar no WhatsApp
+>   </a>
+> )}
+> ```

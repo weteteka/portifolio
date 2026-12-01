@@ -93,15 +93,34 @@ async function sendEmailViaBrevo(params: {
   return true;
 }
 
+export function normalizeWhatsAppDigits(
+  raw: string | null | undefined
+): string | null {
+  if (!raw) return null;
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return null;
+  if (digits.length === 9 && digits.startsWith("9")) {
+    return `244${digits}`;
+  }
+  return digits.length >= 8 ? digits : null;
+}
+
+export function buildWhatsAppLink(
+  rawNumber: string | null | undefined,
+  message: string
+): string | null {
+  const digits = normalizeWhatsAppDigits(rawNumber);
+  if (!digits) return null;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
 async function sendWhatsAppNotification(
   rawPhone: string | null | undefined,
   text: string
 ): Promise<boolean> {
   const apiUrl = process.env.WHATSAPP_API_URL?.trim();
-  if (!apiUrl || !rawPhone) return false;
-
-  const digits = rawPhone.replace(/\D/g, "");
-  if (digits.length < 8) return false;
+  const digits = normalizeWhatsAppDigits(rawPhone);
+  if (!apiUrl || !digits) return false;
 
   const token = process.env.WHATSAPP_API_TOKEN?.trim();
   const headers: Record<string, string> = {
