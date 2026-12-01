@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { verifyPassword, createSession, hasAnyUser } from "@/lib/auth";
+import {
+  assertSessionSecretConfigured,
+  verifyPassword,
+  createSession,
+  hasAnyUser,
+} from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
   checkRateLimit,
@@ -11,6 +16,8 @@ const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000;
 
 export async function POST(request: Request) {
   try {
+    assertSessionSecretConfigured();
+
     const ipLimit = await limitByClientIp(
       request,
       "admin-login",
@@ -96,6 +103,19 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("Login error:", error);
+    if (
+      error instanceof Error &&
+      error.message.startsWith("ADMIN_SESSION_SECRET")
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Login indisponível: configure ADMIN_SESSION_SECRET com um valor aleatório de pelo menos 32 bytes.",
+        },
+        { status: 503 }
+      );
+    }
+
     return NextResponse.json(
       { error: "Erro interno no servidor ao tentar realizar login." },
       { status: 500 }
