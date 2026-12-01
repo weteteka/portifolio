@@ -5,6 +5,7 @@ import {
   handleCorsPreflight,
   handleCourseApiError,
   jsonPublic,
+  parsePublicEnrollmentBody,
 } from "@/modules/courses/http";
 
 export async function OPTIONS(request: NextRequest) {
@@ -22,8 +23,11 @@ export async function POST(
 
   let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
+    body = await parsePublicEnrollmentBody(request);
+  } catch (error) {
+    if (error instanceof Error && error.name === "CourseValidationError") {
+      return handleCourseApiError(error, request);
+    }
     return jsonPublic(request, { error: "Requisição inválida." }, 400);
   }
 

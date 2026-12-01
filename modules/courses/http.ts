@@ -168,3 +168,52 @@ export function handleCourseApiError(
     { status: 500, headers }
   );
 }
+
+const ALLOWED_PROOF_MIME_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+  "image/gif",
+  "application/pdf",
+]);
+const MAX_PROOF_FILE_BYTES = 4 * 1024 * 1024;
+
+export async function parsePublicEnrollmentBody(
+  request: Request
+): Promise<Record<string, unknown>> {
+  const contentType = request.headers.get("content-type")?.toLowerCase() || "";
+
+  if (contentType.includes("multipart/form-data")) {
+    const formData = await request.formData();
+    const body: Record<string, unknown> = {};
+
+    for (const [key, value] of formData.entries()) {
+      if (typeof value === "string") {
+        body[key] = value;
+      } else if (
+        value instanceof File &&
+        value.size > 0 &&
+        ["proof", "proofUrl", "proofFile", "comprovativo", "file"].includes(key)
+      ) {
+        if (value.size > MAX_PROOF_FILE_BYTES) {
+          throw new CourseValidationError(
+            "O comprovativo deve ter no máximo 4 MB."
+          );
+        }
+        const mimeType = value.type.toLowerCase();
+        if (!ALLOWED_PROOF_MIME_TYPES.has(mimeType)) {
+          throw new CourseValidationError(
+            "Formato de comprovativo inválido. Envie PNG, JPG, WEBP ou PDF."
+          );
+        }
+        const buffer = Buffer.from(await value.arrayBuffer());
+        body.proofUrl = `data:${mimeType};base64,${buffer.toString("base64")}`;
+      }
+    }
+
+    return body;
+  }
+
+  return (await request.json()) as Record<string, unknown>;
+}

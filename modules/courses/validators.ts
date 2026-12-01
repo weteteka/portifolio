@@ -414,18 +414,30 @@ export function validateEnrollmentInput(raw: Record<string, unknown>): CreateEnr
       ? raw.notes.trim().slice(0, 1000)
       : null;
 
+  const rawProof =
+    raw.proofUrl ??
+    raw.comprovativoUrl ??
+    raw.paymentProofUrl ??
+    raw.proof_url ??
+    raw.comprovativo ??
+    raw.proof;
+
   let proofUrl: string | null = null;
-  if (typeof raw.proofUrl === "string" && raw.proofUrl.trim()) {
-    const trimmed = raw.proofUrl.trim();
-    if (
-      !/^https?:\/\/\S+$/i.test(trimmed) &&
-      !trimmed.startsWith("/")
-    ) {
+  if (typeof rawProof === "string" && rawProof.trim()) {
+    const trimmed = rawProof.trim();
+    const isHttpOrRelative =
+      /^https?:\/\/\S+$/i.test(trimmed) || trimmed.startsWith("/");
+    const isSafeDataUri =
+      /^data:(?:image\/(?:png|jpeg|jpg|webp|gif)|application\/pdf);base64,[a-z0-9+/=]+$/i.test(
+        trimmed
+      );
+
+    if (!isHttpOrRelative && !isSafeDataUri) {
       throw new CourseValidationError(
         "URL do comprovativo inválida. Use uma URL http(s) válida."
       );
     }
-    proofUrl = trimmed.slice(0, 1000);
+    proofUrl = isSafeDataUri ? trimmed : trimmed.slice(0, 1000);
   }
 
   return {

@@ -254,19 +254,54 @@ export function EnrollmentDetailClient({
           </div>
 
           {enrollment.proofUrl ? (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-zinc-950/60 border border-zinc-800 rounded-xl p-4">
-              <p className="text-xs text-zinc-300 truncate">
-                Comprovativo anexado pelo aluno.
-              </p>
-              <a
-                href={enrollment.proofUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition-colors shrink-0"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>Abrir Comprovativo</span>
-              </a>
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-zinc-950/60 border border-zinc-800 rounded-xl p-4">
+                <p className="text-xs text-zinc-300 truncate">
+                  Comprovativo anexado pelo aluno.
+                </p>
+                <div className="flex items-center gap-2 shrink-0">
+                  {enrollment.proofUrl.startsWith("data:") ? (
+                    <a
+                      href={enrollment.proofUrl}
+                      download={`comprovativo-${enrollment.id}`}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition-colors"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Baixar Comprovativo</span>
+                    </a>
+                  ) : (
+                    <a
+                      href={enrollment.proofUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition-colors"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Abrir Comprovativo</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {enrollment.proofUrl.startsWith("data:application/pdf") ||
+              /\.pdf(?:[?#]|$)/i.test(enrollment.proofUrl) ? (
+                <div className="rounded-xl overflow-hidden border border-zinc-800 bg-zinc-950">
+                  <iframe
+                    src={enrollment.proofUrl}
+                    title="Pré-visualização do comprovativo"
+                    className="w-full h-[520px]"
+                  />
+                </div>
+              ) : (
+                <div className="rounded-xl overflow-hidden border border-zinc-800 bg-zinc-950 p-3 flex justify-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={enrollment.proofUrl}
+                    alt="Comprovativo de pagamento"
+                    className="max-h-[520px] w-auto rounded-lg object-contain"
+                  />
+                </div>
+              )}
             </div>
           ) : (
             <div className="bg-zinc-950/60 border border-zinc-800 rounded-xl p-4 text-xs text-zinc-400">
