@@ -138,9 +138,9 @@ export function CourseDetailClient({
               <h2 className="text-xl sm:text-2xl font-bold text-white">
                 {course.name}
               </h2>
-              <p className="text-sm text-zinc-300 whitespace-pre-line">
+              {/* <p className="text-sm text-zinc-300 whitespace-pre-line">
                 {course.description}
-              </p>
+              </p> */}
             </div>
 
             <div className="sm:text-right shrink-0 bg-zinc-950/70 border border-zinc-800 rounded-xl px-4 py-3">
@@ -169,7 +169,7 @@ export function CourseDetailClient({
             </div>
           </div>
 
-          {course.technologies.length > 0 && (
+          {/* {course.technologies.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {course.technologies.map((tech) => (
                 <span
@@ -180,9 +180,9 @@ export function CourseDetailClient({
                 </span>
               ))}
             </div>
-          )}
+          )} */}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs text-zinc-300">
+          {/* <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs text-zinc-300">
             <div className="bg-zinc-950/60 border border-zinc-800/80 rounded-xl p-3 space-y-1">
               <div className="flex items-center gap-1.5 text-zinc-400">
                 <MapPin className="w-3.5 h-3.5 text-emerald-400" />
@@ -230,7 +230,7 @@ export function CourseDetailClient({
                   : `${counts.approved} aprovados (ilimitado)`}
               </div>
             </div>
-          </div>
+          </div> */}
         </section>
 
         {/* Enrollments Section */}
