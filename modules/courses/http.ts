@@ -170,7 +170,6 @@ export function handleCourseApiError(
   );
 }
 
-const PROOF_FIELD_NAMES = /^(proof|proofurl|prooffile|comprovativo|comprovativourl|file|paymentproof|recibo)$/i;
 const MAX_PROOF_FILE_BYTES = 4 * 1024 * 1024;
 
 function isUploadedBlob(value: FormDataEntryValue): value is File {
@@ -254,6 +253,13 @@ export async function parsePublicEnrollmentBody(
   if (contentType.includes("multipart/form-data")) {
     const formData = await request.formData();
     const body: Record<string, unknown> = {};
+    const uploadedFiles = Array.from(formData.values()).filter(isUploadedBlob);
+
+    if (uploadedFiles.length > 1) {
+      throw new CourseValidationError(
+        "Envie apenas um comprovativo de pagamento."
+      );
+    }
 
     for (const [key, value] of formData.entries()) {
       if (typeof value === "string") {
@@ -261,7 +267,7 @@ export async function parsePublicEnrollmentBody(
         continue;
       }
 
-      if (!isUploadedBlob(value) || !PROOF_FIELD_NAMES.test(key)) {
+      if (!isUploadedBlob(value)) {
         continue;
       }
 
