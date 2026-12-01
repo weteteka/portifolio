@@ -120,6 +120,26 @@ async function reserveEnrollmentIdempotency(
       );
     }
 
+    const cached: unknown = JSON.parse(existing.responseJson);
+    if (!isPublicEnrollmentResult(cached)) {
+      throw new Error("Stored enrollment idempotency response is invalid.");
+    }
+
+    const enrollment = await prisma.courseEnrollment.findUnique({
+      where: { id: cached.enrollment.id },
+      select: { id: true },
+    });
+    if (!enrollment) {
+      await prisma.idempotencyRecord.deleteMany({
+        where: {
+          key: existing.key,
+          requestHash: existing.requestHash,
+          responseJson: existing.responseJson,
+        },
+      });
+      continue;
+    }
+
     if (existing.requestHash !== requestHash) {
       throw new CourseValidationError(
         "Esta chave de idempotência já foi usada com dados diferentes. Gere uma chave nova para esta inscrição.",
@@ -127,10 +147,6 @@ async function reserveEnrollmentIdempotency(
       );
     }
 
-    const cached: unknown = JSON.parse(existing.responseJson);
-    if (!isPublicEnrollmentResult(cached)) {
-      throw new Error("Stored enrollment idempotency response is invalid.");
-    }
     return { owner: false, result: cached };
   }
 
