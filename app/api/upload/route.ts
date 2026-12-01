@@ -1,6 +1,8 @@
 import { NextResponse, connection } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { persistPublicFile } from "@/lib/cloudinary";
+import { limitBySubject } from "@/lib/rate-limit";
+import { rejectCrossOriginMutation } from "@/lib/security";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
@@ -56,6 +58,17 @@ export async function POST(request: Request) {
         { status: 401 }
       );
     }
+
+    const crossOrigin = rejectCrossOriginMutation(request);
+    if (crossOrigin) return crossOrigin;
+
+    const rateLimited = await limitBySubject(
+      "admin-uploads",
+      session.userId,
+      20,
+      60_000
+    );
+    if (rateLimited) return rateLimited;
 
     const formData = await request.formData();
     const file = formData.get("file");

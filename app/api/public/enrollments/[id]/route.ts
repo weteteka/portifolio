@@ -15,7 +15,11 @@ export async function GET(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const blocked = guardPublicRequest(request, "public-enrollments-detail", 60);
+  const blocked = await guardPublicRequest(
+    request,
+    "public-enrollments-detail",
+    60
+  );
   if (blocked) return blocked;
 
   try {

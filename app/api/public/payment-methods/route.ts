@@ -12,7 +12,11 @@ export async function OPTIONS(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
-  const blocked = guardPublicRequest(request, "public-payment-methods-list", 60);
+  const blocked = await guardPublicRequest(
+    request,
+    "public-payment-methods-list",
+    60
+  );
   if (blocked) return blocked;
 
   try {

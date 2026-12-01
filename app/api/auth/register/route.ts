@@ -1,12 +1,35 @@
 import { NextResponse } from "next/server";
-import { hashPassword, createSession, hasAnyUser } from "@/lib/auth";
+import {
+  assertSessionSecretConfigured,
+  hashPassword,
+  createSession,
+  hasAnyUser,
+} from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createEmptyPortfolioData } from "@/lib/default-data";
+import { limitByClientIp } from "@/lib/rate-limit";
+import { rejectCrossOriginMutation } from "@/lib/security";
 
 const PROFILE_ID = "profile-main";
+const MIN_PASSWORD_LENGTH = 12;
+const MAX_PASSWORD_LENGTH = 128;
+const SETUP_LOCK_KEYS = [1870072841, 20261201] as const;
 
 export async function POST(request: Request) {
+  const crossOrigin = rejectCrossOriginMutation(request);
+  if (crossOrigin) return crossOrigin;
+
+  const rateLimited = await limitByClientIp(
+    request,
+    "admin-register",
+    5,
+    60 * 60 * 1000
+  );
+  if (rateLimited) return rateLimited;
+
   try {
+    assertSessionSecretConfigured();
+
     if (await hasAnyUser()) {
       return NextResponse.json(
         { error: "O cadastro de novas contas está desabilitado." },
@@ -14,23 +37,35 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
-    const { name, email, password } = body;
+    const body: unknown = await request.json();
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: "Corpo da requisição inválido." },
+        { status: 400 }
+      );
+    }
 
-    if (!name || !email || !password) {
+    const input = body as Record<string, unknown>;
+    const { name, email, password } = input;
+
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      typeof password !== "string"
+    ) {
       return NextResponse.json(
         { error: "Nome, e-mail e senha são obrigatórios." },
         { status: 400 }
       );
     }
 
-    const trimmedName = String(name).trim();
-    const trimmedEmail = String(email).trim().toLowerCase();
-    const cleanPassword = String(password);
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+    const cleanPassword = password;
 
-    if (trimmedName.length < 2) {
+    if (trimmedName.length < 2 || trimmedName.length > 100) {
       return NextResponse.json(
-        { error: "O nome deve ter no mínimo 2 caracteres." },
+        { error: "O nome deve ter entre 2 e 100 caracteres." },
         { status: 400 }
       );
     }
@@ -43,40 +78,60 @@ export async function POST(request: Request) {
       );
     }
 
-    if (cleanPassword.length < 6) {
+    if (
+      cleanPassword.length < MIN_PASSWORD_LENGTH ||
+      cleanPassword.length > MAX_PASSWORD_LENGTH
+    ) {
       return NextResponse.json(
-        { error: "A senha deve ter pelo menos 6 caracteres." },
+        {
+          error: `A senha deve ter entre ${MIN_PASSWORD_LENGTH} e ${MAX_PASSWORD_LENGTH} caracteres.`,
+        },
         { status: 400 }
       );
     }
 
-    const alreadyExists = await prisma.user.findUnique({
-      where: { email: trimmedEmail },
+    const passwordHash = await hashPassword(cleanPassword);
+    const newUser = await prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw`
+        SELECT pg_advisory_xact_lock(${SETUP_LOCK_KEYS[0]}, ${SETUP_LOCK_KEYS[1]})
+      `;
+
+      if ((await transaction.user.count()) > 0) {
+        throw new Error("ADMIN_SETUP_ALREADY_COMPLETED");
+      }
+
+      const created = await transaction.user.create({
+        data: {
+          name: trimmedName,
+          email: trimmedEmail,
+          passwordHash,
+        },
+      });
+
+      const emptyData = createEmptyPortfolioData(trimmedName, trimmedEmail);
+      await transaction.profile.upsert({
+        where: { id: PROFILE_ID },
+        create: { id: PROFILE_ID, ...emptyData.profile },
+        update: { name: trimmedName, email: trimmedEmail },
+      });
+
+      return created;
+    }).catch((error: unknown) => {
+      if (
+        error instanceof Error &&
+        error.message === "ADMIN_SETUP_ALREADY_COMPLETED"
+      ) {
+        return null;
+      }
+      throw error;
     });
 
-    if (alreadyExists) {
+    if (!newUser) {
       return NextResponse.json(
-        { error: "Este e-mail já está cadastrado no sistema." },
-        { status: 409 }
+        { error: "O cadastro de novas contas está desabilitado." },
+        { status: 403 }
       );
     }
-
-    const newUser = await prisma.user.create({
-      data: {
-        name: trimmedName,
-        email: trimmedEmail,
-        passwordHash: await hashPassword(cleanPassword),
-      },
-    });
-
-    // Cria o perfil do portfólio a partir dos dados reais do cadastro,
-    // em vez de depender do auto-seed com dados de exemplo.
-    const emptyData = createEmptyPortfolioData(trimmedName, trimmedEmail);
-    await prisma.profile.upsert({
-      where: { id: PROFILE_ID },
-      create: { id: PROFILE_ID, ...emptyData.profile },
-      update: { name: trimmedName, email: trimmedEmail },
-    });
 
     await createSession({
       id: newUser.id,

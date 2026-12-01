@@ -209,9 +209,11 @@ Você pode usar qualquer uma das duas rotas equivalentes:
 | `humanVerified` | `boolean` | Sim | Confirmação da verificação anti-robô |
 | `company` | `string` | Não (honeypot) | **Não exibir ao usuário.** Deixe vazio; bots que preenchem são ignorados |
 | `payment` | `string` (JSON) | Para formações pagas | Em `multipart/form-data`, contém parcela, canal e método |
-| `receiptFile` | `File` | Pagamento na plataforma | Comprovativo PDF/JPG/PNG/WEBP, até 2MB; o servidor envia ao Cloudinary |
+| `receiptFile` | `File` | Pagamento na plataforma | Comprovativo PDF/JPG/PNG/WEBP, até 4 MB; o servidor envia ao Cloudinary |
 
 Use `application/json` para inscrições sem comprovativo. Para pagamentos na plataforma, envie `multipart/form-data` com `payment` (JSON serializado) e `receiptFile`. O servidor guarda o ficheiro no Cloudinary e encaminha a URL (`proofUrl`) para a API de formações.
+
+Envie um `Idempotency-Key` único por inscrição e reutilize-o em todas as tentativas de repetição do mesmo pedido. O servidor também usa a combinação formação/e-mail como proteção adicional quando o header não é enviado.
 
 ### Exemplo de Resposta (`201 Created`)
 
@@ -223,7 +225,8 @@ Use `application/json` para inscrições sem comprovativo. Para pagamentos na pl
     "id": "uuid-da-inscricao",
     "courseId": "uuid-do-curso",
     "status": "PENDING",
-    "createdAt": "2026-04-02T14:30:00.000Z"
+    "createdAt": "2026-04-02T14:30:00.000Z",
+    "hasProof": true
   }
 }
 ```
@@ -235,7 +238,7 @@ Use `application/json` para inscrições sem comprovativo. Para pagamentos na pl
 | `400` | Dados inválidos (nome curto, e-mail inválido, etc.) |
 | `401` | `x-api-key` ausente ou inválida (quando configurada) |
 | `404` | Formação não encontrada ou não publicada |
-| `409` | E-mail já inscrito neste curso ou vagas esgotadas |
+| `409` | E-mail já inscrito, vagas esgotadas, chave reutilizada com dados diferentes ou pedido ainda em processamento |
 | `429` | Limite de requisições excedido |
 
 ---
@@ -301,7 +304,8 @@ export async function inscreverNaFormacao(
       method?: "EXPRESS" | "UNITEL_MONEY" | "IBAN";
     };
     receiptFile?: File;
-  }
+  },
+  idempotencyKey: string
 ) {
   const formData = new FormData();
   formData.set("studentName", dados.studentName);
@@ -317,7 +321,10 @@ export async function inscreverNaFormacao(
     `${API_BASE}/api/public/courses/${encodeURIComponent(idOuSlug)}/enroll`,
     {
       method: "POST",
-      headers: API_KEY ? { "x-api-key": API_KEY } : undefined,
+      headers: {
+        ...(API_KEY ? { "x-api-key": API_KEY } : {}),
+        "Idempotency-Key": idempotencyKey,
+      },
       body: formData,
     }
   );

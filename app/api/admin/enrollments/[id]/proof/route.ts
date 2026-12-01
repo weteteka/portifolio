@@ -2,6 +2,7 @@ import { NextResponse, connection } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { coursesService } from "@/modules/courses/service";
 import { handleCourseApiError } from "@/modules/courses/http";
+import { limitBySubject } from "@/lib/rate-limit";
 
 export async function GET(
   request: Request,
@@ -17,6 +18,14 @@ export async function GET(
         { status: 401 }
       );
     }
+
+    const rateLimited = await limitBySubject(
+      "admin-proof-reads",
+      session.userId,
+      60,
+      60_000
+    );
+    if (rateLimited) return rateLimited;
 
     const { id } = await context.params;
     const proof = await coursesService.getEnrollmentProof(id);
@@ -38,6 +47,7 @@ export async function GET(
         "Content-Type": proof.mimeType || "application/octet-stream",
         "Content-Disposition": disposition,
         "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (error) {

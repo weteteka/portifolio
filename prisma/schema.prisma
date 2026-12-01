@@ -138,16 +138,16 @@ enum PaymentMethodType {
 }
 
 model PaymentMethod {
-  id          String            @id @default(uuid())
-  type        PaymentMethodType
-  label       String
-  phone       String?
-  iban        String?
-  holderName  String?
-  active      Boolean           @default(true)
-  position    Int               @default(0)
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  id         String            @id @default(uuid())
+  type       PaymentMethodType
+  label      String
+  phone      String?
+  iban       String?
+  holderName String?
+  active     Boolean           @default(true)
+  position   Int               @default(0)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
 
   @@unique([type])
 }
@@ -184,20 +184,37 @@ model Course {
 }
 
 model CourseEnrollment {
-  id              String           @id @default(uuid())
-  courseId        String
-  course          Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  studentName     String
-  studentEmail    String
-  studentPhone    String?
-  notes           String?          @db.Text
-  status          EnrollmentStatus @default(PENDING)
-  reviewMessage   String?          @db.Text
-  proofUrl        String?          @db.Text
-  reviewedAt      DateTime?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id            String           @id @default(uuid())
+  courseId      String
+  course        Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  studentName   String
+  studentEmail  String
+  studentPhone  String?
+  notes         String?          @db.Text
+  status        EnrollmentStatus @default(PENDING)
+  reviewMessage String?          @db.Text
+  proofUrl      String?          @db.Text
+  reviewedAt    DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
 
   @@unique([courseId, studentEmail])
   @@index([courseId, status])
+}
+
+model RateLimitBucket {
+  key             String   @id
+  count           Int      @default(0)
+  windowStartedAt DateTime @default(now())
+
+  @@index([windowStartedAt])
+}
+
+model IdempotencyRecord {
+  key          String   @id
+  scopeKey     String   @unique
+  requestHash  String
+  responseJson String?  @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }

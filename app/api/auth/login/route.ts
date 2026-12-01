@@ -1,9 +1,24 @@
 import { NextResponse } from "next/server";
 import { verifyPassword, createSession, hasAnyUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  checkRateLimit,
+  limitByClientIp,
+  rateLimitResponse,
+} from "@/lib/rate-limit";
+
+const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000;
 
 export async function POST(request: Request) {
   try {
+    const ipLimit = await limitByClientIp(
+      request,
+      "admin-login",
+      30,
+      LOGIN_RATE_WINDOW_MS
+    );
+    if (ipLimit) return ipLimit;
+
     if (!(await hasAnyUser())) {
       return NextResponse.json(
         { error: "Nenhuma conta encontrada. Conclua a configuração inicial primeiro." },
@@ -11,17 +26,41 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
-    const { email, password } = body;
+    const body: unknown = await request.json();
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: "Requisição inválida." },
+        { status: 400 }
+      );
+    }
 
-    if (!email || !password) {
+    const input = body as Record<string, unknown>;
+    const { email, password } = input;
+
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !email.trim() ||
+      !password ||
+      password.length > 128
+    ) {
       return NextResponse.json(
         { error: "E-mail e senha são obrigatórios." },
         { status: 400 }
       );
     }
 
-    const normalizedEmail = String(email).trim().toLowerCase();
+    const normalizedEmail = email.trim().toLowerCase();
+    const accountLimit = await checkRateLimit(
+      "admin-login-account",
+      normalizedEmail,
+      10,
+      LOGIN_RATE_WINDOW_MS
+    );
+    if (!accountLimit.allowed) {
+      return rateLimitResponse(accountLimit.retryAfterSeconds);
+    }
+
     const user = await prisma.user.findUnique({
       where: { email: normalizedEmail },
     });

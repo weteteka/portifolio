@@ -1,4 +1,7 @@
+import { createHash } from "node:crypto";
 import { persistPublicFile } from "@/lib/cloudinary";
+import { prisma } from "@/lib/prisma";
+import { detectProofMime, MAX_PROOF_FILE_BYTES } from "./proofs";
 import { coursesRepository, mapEnrollmentToDTO } from "./repository";
 import {
   buildWhatsAppLink,
@@ -39,20 +42,129 @@ export function groupCoursesByLevel<T extends { level: CourseLevel }>(
   };
 }
 
+type PublicEnrollmentResult = {
+  enrollment: CourseEnrollmentDTO;
+  whatsappUrl: string | null;
+  trackingUrl: string | null;
+};
+
+const IDEMPOTENCY_PENDING_TTL_MS = 15 * 60 * 1000;
+
+function isPublicEnrollmentResult(
+  value: unknown
+): value is PublicEnrollmentResult {
+  if (typeof value !== "object" || value === null) return false;
+  const result = value as Record<string, unknown>;
+  if (
+    (result.whatsappUrl !== null && typeof result.whatsappUrl !== "string") ||
+    (result.trackingUrl !== null && typeof result.trackingUrl !== "string") ||
+    typeof result.enrollment !== "object" ||
+    result.enrollment === null
+  ) {
+    return false;
+  }
+  const enrollment = result.enrollment as Record<string, unknown>;
+  return (
+    typeof enrollment.id === "string" &&
+    typeof enrollment.courseId === "string" &&
+    typeof enrollment.status === "string" &&
+    typeof enrollment.createdAt === "string"
+  );
+}
+
+async function reserveEnrollmentIdempotency(
+  key: string,
+  scopeKey: string,
+  requestHash: string
+): Promise<{ owner: true } | { owner: false; result: PublicEnrollmentResult }> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const now = new Date();
+    const inserted = await prisma.$queryRaw<Array<{ key: string }>>`
+      INSERT INTO "IdempotencyRecord"
+        ("key", "scopeKey", "requestHash", "createdAt", "updatedAt")
+      VALUES (${key}, ${scopeKey}, ${requestHash}, ${now}, ${now})
+      ON CONFLICT DO NOTHING
+      RETURNING "key"
+    `;
+    if (inserted.length > 0) return { owner: true };
+
+    const existing = await prisma.idempotencyRecord.findFirst({
+      where: { OR: [{ key }, { scopeKey }] },
+    });
+    if (!existing) continue;
+
+    if (existing.requestHash !== requestHash) {
+      throw new CourseValidationError(
+        "Esta chave de idempotência já foi usada com dados diferentes.",
+        409
+      );
+    }
+
+    if (existing.responseJson) {
+      const cached: unknown = JSON.parse(existing.responseJson);
+      if (!isPublicEnrollmentResult(cached)) {
+        throw new Error("Stored enrollment idempotency response is invalid.");
+      }
+      return { owner: false, result: cached };
+    }
+
+    const staleBefore = new Date(now.getTime() - IDEMPOTENCY_PENDING_TTL_MS);
+    if (existing.updatedAt >= staleBefore) {
+      throw new CourseValidationError(
+        "Esta inscrição já está a ser processada. Tente novamente em instantes.",
+        409
+      );
+    }
+
+    const removed = await prisma.idempotencyRecord.deleteMany({
+      where: {
+        key: existing.key,
+        requestHash,
+        responseJson: null,
+        updatedAt: { lt: staleBefore },
+      },
+    });
+    if (removed.count === 0) continue;
+  }
+
+  throw new CourseValidationError(
+    "Não foi possível iniciar a inscrição. Tente novamente.",
+    409
+  );
+}
+
 async function persistEnrollmentProof(
   proofUrl: string | null
 ): Promise<string | null> {
   if (!proofUrl) return null;
   if (!proofUrl.startsWith("data:")) return proofUrl;
 
-  const match = /^data:([^;]+);base64,([a-z0-9+/=\s]+)$/i.exec(proofUrl);
-  if (!match) return proofUrl;
+  const maxDataUriLength = Math.ceil(MAX_PROOF_FILE_BYTES / 3) * 4 + 64;
+  const match = /^data:([^;]+);base64,([a-z0-9+/=]+)$/i.exec(proofUrl);
+  if (!match || proofUrl.length > maxDataUriLength) {
+    throw new CourseValidationError("O comprovativo enviado é inválido.");
+  }
+
+  const bytes = Buffer.from(match[2], "base64");
+  const detectedMime = detectProofMime(bytes);
+  const declaredMime =
+    match[1].toLowerCase() === "image/jpg"
+      ? "image/jpeg"
+      : match[1].toLowerCase();
+  if (
+    bytes.length > MAX_PROOF_FILE_BYTES ||
+    !detectedMime ||
+    detectedMime !== declaredMime
+  ) {
+    throw new CourseValidationError(
+      "Formato de comprovativo inválido. Envie PNG, JPG, WEBP ou PDF."
+    );
+  }
 
   try {
-    const bytes = Buffer.from(match[2].replace(/\s/g, ""), "base64");
     const result = await persistPublicFile(
       bytes,
-      match[1].toLowerCase(),
+      detectedMime,
       "portfolio/proofs"
     );
     return result.url;
@@ -332,12 +444,9 @@ export const coursesService = {
   async createPublicEnrollment(
     courseIdOrSlug: string,
     rawInput: Record<string, unknown>,
-    frontendOrigin?: string | null
-  ): Promise<{
-    enrollment: CourseEnrollmentDTO;
-    whatsappUrl: string | null;
-    trackingUrl: string | null;
-  }> {
+    frontendOrigin?: string | null,
+    rawIdempotencyKey?: string | null
+  ): Promise<PublicEnrollmentResult> {
     const course = await coursesRepository.findPublicByIdOrSlug(courseIdOrSlug);
     if (!course) {
       throw new CourseValidationError(
@@ -346,65 +455,125 @@ export const coursesService = {
       );
     }
 
-    if (course.spotsRemaining !== null && course.spotsRemaining <= 0) {
-      throw new CourseValidationError(
-        "As vagas para esta formação estão esgotadas.",
-        409
-      );
-    }
-
     const input = validateEnrollmentInput(rawInput);
-    input.proofUrl = await persistEnrollmentProof(input.proofUrl ?? null);
-
-    const existing = await coursesRepository.findEnrollmentByCourseAndEmail(
-      course.id,
-      input.studentEmail
-    );
-    if (existing) {
+    const suppliedKey = rawIdempotencyKey?.trim();
+    if (
+      suppliedKey &&
+      (suppliedKey.length > 128 || !/^[\x21-\x7e]+$/.test(suppliedKey))
+    ) {
       throw new CourseValidationError(
-        "Já existe uma inscrição registrada com este e-mail para esta formação.",
-        409
+        "O cabeçalho Idempotency-Key deve ter até 128 caracteres ASCII.",
+        400
       );
     }
 
-    const created = await coursesRepository.createEnrollment(course.id, input);
-    const trackingUrl = buildTrackingUrl(created.id, frontendOrigin);
+    const keyMaterial =
+      suppliedKey || `${course.id}:${input.studentEmail.toLowerCase()}`;
+    const key = createHash("sha256")
+      .update(`public-course-enrollment:${course.id}:${keyMaterial}`)
+      .digest("hex");
+    const scopeKey = createHash("sha256")
+      .update(`public-course-enrollment:${course.id}:${input.studentEmail}`)
+      .digest("hex");
+    const requestHash = createHash("sha256")
+      .update(
+        JSON.stringify({
+          courseId: course.id,
+          input,
+          frontendOrigin: frontendOrigin ?? null,
+        })
+      )
+      .digest("hex");
+    const reservation = await reserveEnrollmentIdempotency(
+      key,
+      scopeKey,
+      requestHash
+    );
+    if (!reservation.owner) return reservation.result;
 
-    const [paymentMethods] = await Promise.all([
-      coursesRepository.findActivePaymentMethods(),
-      notifyEnrollmentCreated(
+    let responseStored = false;
+    try {
+      if (course.spotsRemaining !== null && course.spotsRemaining <= 0) {
+        throw new CourseValidationError(
+          "As vagas para esta formação estão esgotadas.",
+          409
+        );
+      }
+
+      const existing = await coursesRepository.findEnrollmentByCourseAndEmail(
+        course.id,
+        input.studentEmail
+      );
+      if (existing) {
+        throw new CourseValidationError(
+          "Já existe uma inscrição registrada com este e-mail para esta formação.",
+          409
+        );
+      }
+
+      const paymentMethods = await coursesRepository.findActivePaymentMethods();
+      const configuredWhatsApp =
+        process.env.COURSES_WHATSAPP_NUMBER?.trim() ||
+        process.env.WHATSAPP_NUMBER?.trim() ||
+        paymentMethods.find((m) => Boolean(m.phone))?.phone ||
+        null;
+
+      input.proofUrl = await persistEnrollmentProof(input.proofUrl ?? null);
+      const result = await prisma.$transaction(async (transaction) => {
+        const created = await coursesRepository.createEnrollment(
+          course.id,
+          input,
+          transaction
+        );
+        const trackingUrl = buildTrackingUrl(created.id, frontendOrigin);
+
+        const waMessage = [
+          `Olá! Acabei de me inscrever na formação *${course.name}* (${course.modality}).`,
+          `ID da Inscrição: ${created.id}`,
+          `Nome: ${created.studentName}`,
+          `E-mail: ${created.studentEmail}`,
+          created.studentPhone ? `Telefone: ${created.studentPhone}` : null,
+          created.hasProof
+            ? created.proofUrl
+              ? `Comprovativo: ${created.proofUrl}`
+              : "Comprovativo: enviado"
+            : null,
+          trackingUrl ? `Acompanhar inscrição: ${trackingUrl}` : null,
+        ]
+          .filter(Boolean)
+          .join("\n");
+
+        const result = {
+          enrollment: created,
+          whatsappUrl: buildWhatsAppLink(configuredWhatsApp, waMessage),
+          trackingUrl,
+        };
+
+        await transaction.idempotencyRecord.update({
+          where: { key },
+          data: { responseJson: JSON.stringify(result) },
+        });
+
+        return result;
+      });
+      responseStored = true;
+
+      await notifyEnrollmentCreated(
         course,
-        created,
+        result.enrollment,
         process.env.COURSES_ADMIN_NOTIFY_EMAIL || null,
-        trackingUrl
-      ),
-    ]);
+        result.trackingUrl
+      );
 
-    const configuredWhatsApp =
-      process.env.COURSES_WHATSAPP_NUMBER?.trim() ||
-      process.env.WHATSAPP_NUMBER?.trim() ||
-      paymentMethods.find((m) => Boolean(m.phone))?.phone ||
-      null;
-
-    const waMessage = [
-      `Olá! Acabei de me inscrever na formação *${course.name}* (${course.modality}).`,
-      `ID da Inscrição: ${created.id}`,
-      `Nome: ${created.studentName}`,
-      `E-mail: ${created.studentEmail}`,
-      created.studentPhone ? `Telefone: ${created.studentPhone}` : null,
-      created.hasProof
-        ? created.proofUrl
-          ? `Comprovativo: ${created.proofUrl}`
-          : "Comprovativo: enviado"
-        : null,
-      trackingUrl ? `Acompanhar inscrição: ${trackingUrl}` : null,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    const whatsappUrl = buildWhatsAppLink(configuredWhatsApp, waMessage);
-
-    return { enrollment: created, whatsappUrl, trackingUrl };
+      return result;
+    } catch (error) {
+      if (!responseStored) {
+        await prisma.idempotencyRecord.deleteMany({
+          where: { key, requestHash, responseJson: null },
+        });
+      }
+      throw error;
+    }
   },
 
   async getPublicEnrollment(id: string) {

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getPortfolioData, savePortfolioData } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { PortfolioData } from "@/types/portfolio";
+import { limitBySubject } from "@/lib/rate-limit";
+import { rejectCrossOriginMutation } from "@/lib/security";
 
 export async function GET() {
   try {
@@ -25,6 +27,17 @@ export async function PUT(request: Request) {
         { status: 401 }
       );
     }
+
+    const crossOrigin = rejectCrossOriginMutation(request);
+    if (crossOrigin) return crossOrigin;
+
+    const rateLimited = await limitBySubject(
+      "admin-mutations",
+      session.userId,
+      60,
+      60_000
+    );
+    if (rateLimited) return rateLimited;
 
     const body = await request.json();
     const currentData = await getPortfolioData();

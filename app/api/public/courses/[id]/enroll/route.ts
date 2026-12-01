@@ -18,7 +18,11 @@ export async function POST(
 ) {
   await connection();
 
-  const blocked = guardPublicRequest(request, "public-courses-enroll", 10);
+  const blocked = await guardPublicRequest(
+    request,
+    "public-courses-enroll",
+    10
+  );
   if (blocked) return blocked;
 
   let body: Record<string, unknown>;
@@ -47,7 +51,8 @@ export async function POST(
       await coursesService.createPublicEnrollment(
         id,
         body,
-        request.headers.get("origin")
+        request.headers.get("origin"),
+        request.headers.get("idempotency-key")
       );
     return jsonPublic(
       request,

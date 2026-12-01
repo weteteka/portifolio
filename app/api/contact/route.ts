@@ -1,6 +1,7 @@
 import { NextResponse, connection } from "next/server";
 import { getPortfolioData } from "@/lib/db";
 import { isBrevoConfigured, sendContactEmail } from "@/lib/brevo";
+import { checkRateLimit, limitByClientIp, rateLimitResponse } from "@/lib/rate-limit";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_MESSAGE_LENGTH = 2000;
@@ -14,6 +15,14 @@ interface ContactBody {
 
 export async function POST(request: Request) {
   await connection();
+
+  const rateLimited = await limitByClientIp(
+    request,
+    "contact-form",
+    5,
+    60 * 60 * 1000
+  );
+  if (rateLimited) return rateLimited;
 
   let body: ContactBody;
 
@@ -52,6 +61,16 @@ export async function POST(request: Request) {
       { error: "Informe um e-mail válido." },
       { status: 400 }
     );
+  }
+
+  const emailLimit = await checkRateLimit(
+    "contact-form-email",
+    email,
+    3,
+    60 * 60 * 1000
+  );
+  if (!emailLimit.allowed) {
+    return rateLimitResponse(emailLimit.retryAfterSeconds);
   }
 
   if (message.length < 10 || message.length > MAX_MESSAGE_LENGTH) {

@@ -16,6 +16,18 @@ Outros comandos úteis: `npm run db:deploy` (aplica migrations em produção), `
 
 > A porta host padrão é **5434** porque a porta 5432 já está ocupada por outro container neste ambiente. Ajuste `POSTGRES_PORT` e `DATABASE_URL` no `.env` se necessário.
 
+## Segurança administrativa
+
+Defina `ADMIN_SESSION_SECRET` como um valor aleatório com pelo menos 32 bytes antes de criar a conta administrativa ou iniciar sessão. Gere um valor com:
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+```
+
+Configure o segredo no `.env` local e nas variáveis de ambiente da Vercel. Não use valores de exemplo nem reutilize credenciais publicadas; rode `npm run db:deploy` para aplicar as migrations de rate limiting e idempotência.
+
+Em deployments fora da Vercel, configure `TRUSTED_CLIENT_IP_HEADER` apenas quando um proxy confiável substituir esse header; sem isso, a limitação por IP usa um bucket conservador comum.
+
 ## Upload de imagens
 
 Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` e `CLOUDINARY_API_SECRET` no `.env` (ou nas variáveis de ambiente da Vercel) para enviar a foto de perfil via Cloudinary. Sem essas variáveis, o upload local salva em `public/uploads/` e funciona apenas fora de ambientes serverless.

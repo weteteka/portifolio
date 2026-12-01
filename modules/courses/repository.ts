@@ -428,9 +428,10 @@ export const coursesRepository = {
 
   async createEnrollment(
     courseId: string,
-    input: CreateEnrollmentInput
+    input: CreateEnrollmentInput,
+    transaction: Prisma.TransactionClient
   ): Promise<CourseEnrollmentDTO> {
-    const created = await prisma.courseEnrollment.create({
+    const created = await transaction.courseEnrollment.create({
       data: {
         courseId,
         studentName: input.studentName,

@@ -38,8 +38,8 @@ function getPasswordStrength(password: string) {
   }
 
   let score = 0;
-  if (password.length >= 6) score += 1;
-  if (password.length >= 10) score += 1;
+  if (password.length >= 12) score += 1;
+  if (password.length >= 16) score += 1;
   if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1;
   if (/\d/.test(password) && /[^A-Za-z0-9]/.test(password)) score += 1;
 
@@ -89,8 +89,8 @@ export function SetupForm() {
       return;
     }
 
-    if (password.length < 6) {
-      setError("A senha deve ter pelo menos 6 caracteres.");
+    if (password.length < 12 || password.length > 128) {
+      setError("A senha deve ter entre 12 e 128 caracteres.");
       return;
     }
 
@@ -250,10 +250,12 @@ export function SetupForm() {
                       type={showPassword ? "text" : "password"}
                       autoComplete="new-password"
                       required
+                      minLength={12}
+                      maxLength={128}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className={inputClassName}
-                      placeholder="Mínimo 6 caracteres"
+                      placeholder="Mínimo 12 caracteres"
                     />
                     <button
                       type="button"
@@ -296,6 +298,8 @@ export function SetupForm() {
                       type={showConfirmPassword ? "text" : "password"}
                       autoComplete="new-password"
                       required
+                      minLength={12}
+                      maxLength={128}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       className={inputClassName}
