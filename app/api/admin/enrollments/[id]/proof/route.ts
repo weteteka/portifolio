@@ -4,6 +4,7 @@ import { coursesService } from "@/modules/courses/service";
 import { handleCourseApiError } from "@/modules/courses/http";
 import { limitBySubject } from "@/lib/rate-limit";
 import { MAX_PROOF_FILE_BYTES } from "@/modules/courses/proofs";
+import { isR2PublicObjectUrl } from "@/lib/r2";
 
 export async function GET(
   request: Request,
@@ -37,33 +38,34 @@ export async function GET(
 
     if (proof.redirectUrl) {
       const proofUrl = new URL(proof.redirectUrl, request.url);
-      const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
-      const isConfiguredCloudinaryUrl =
+      const isLegacyCloudinaryUrl =
         proofUrl.protocol === "https:" &&
         proofUrl.hostname === "res.cloudinary.com" &&
-        cloudName &&
-        proofUrl.pathname.startsWith(`/${cloudName}/`);
+        !proofUrl.port &&
+        !proofUrl.username &&
+        !proofUrl.password;
+      const isConfiguredR2Url = isR2PublicObjectUrl(proofUrl);
 
-      if (proof.kind === "pdf" && isConfiguredCloudinaryUrl) {
-        const cloudinaryResponse = await fetch(proofUrl, {
+      if (proof.kind === "pdf" && (isLegacyCloudinaryUrl || isConfiguredR2Url)) {
+        const fileResponse = await fetch(proofUrl, {
           cache: "no-store",
           signal: AbortSignal.timeout(15_000),
         });
 
-        if (cloudinaryResponse.status === 401) {
+        if (fileResponse.status === 401) {
           return NextResponse.json(
             {
               error:
-                "O Cloudinary bloqueou este PDF. Reenvie-o após atualizar o upload para usar armazenamento raw ou ajuste a política de entrega de PDFs na conta.",
+                "O armazenamento bloqueou este PDF. Verifique a política de acesso público ou reenvie o comprovativo.",
             },
             { status: 503 }
           );
         }
 
-        if (!cloudinaryResponse.ok) {
+        if (!fileResponse.ok) {
           console.error(
-            "Cloudinary proof download failed:",
-            cloudinaryResponse.status
+            "Proof file download failed:",
+            fileResponse.status
           );
           return NextResponse.json(
             { error: "Não foi possível carregar o comprovativo PDF." },
@@ -71,7 +73,7 @@ export async function GET(
           );
         }
 
-        const bytes = new Uint8Array(await cloudinaryResponse.arrayBuffer());
+        const bytes = new Uint8Array(await fileResponse.arrayBuffer());
         if (
           bytes.length > MAX_PROOF_FILE_BYTES ||
           Buffer.from(bytes).toString("ascii", 0, 5) !== "%PDF-"

@@ -1,6 +1,6 @@
 import { NextResponse, connection } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { persistPublicFile } from "@/lib/cloudinary";
+import { persistPublicFile } from "@/lib/r2";
 import { limitBySubject } from "@/lib/rate-limit";
 import { rejectCrossOriginMutation } from "@/lib/security";
 
@@ -108,27 +108,29 @@ export async function POST(request: Request) {
       const result = await persistPublicFile(bytes, mimeType, "portfolio");
       return NextResponse.json(result);
     } catch (error) {
-      if ((error as Error).message === "CLOUDINARY_INCOMPLETE") {
+      if (
+        (error as Error).message === "R2_INCOMPLETE" ||
+        (error as Error).message === "R2_PUBLIC_URL_INVALID"
+      ) {
         return NextResponse.json(
           {
-            error:
-              "Configuração do Cloudinary incompleta. Defina CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY e CLOUDINARY_API_SECRET.",
+            error: "A configuração do R2 está incompleta ou inválida.",
           },
           { status: 500 }
         );
       }
-      if ((error as Error).message === "CLOUDINARY_REQUIRED") {
+      if ((error as Error).message === "R2_REQUIRED") {
         return NextResponse.json(
           {
             error:
-              "Configure o Cloudinary para enviar imagens neste ambiente. Use uma URL de imagem externa enquanto isso.",
+              "Configure o armazenamento R2 para enviar imagens neste ambiente.",
           },
           { status: 503 }
         );
       }
-      console.error("Cloudinary upload error:", error);
+      console.error("R2 upload error:", error);
       return NextResponse.json(
-        { error: "Erro ao enviar a imagem para o Cloudinary." },
+        { error: "Erro ao enviar a imagem para o R2." },
         { status: 502 }
       );
     }
@@ -139,7 +141,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Não foi possível gravar em public/uploads. Configure o Cloudinary ou use uma URL de imagem externa.",
+            "Não foi possível gravar em public/uploads. Configure o R2 ou use uma URL de imagem externa.",
         },
         { status: 503 }
       );

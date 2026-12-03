@@ -1,13 +1,11 @@
 import { NextRequest } from "next/server";
-import {
-  createProofUploadSignature,
-  getCloudinaryConfig,
-} from "@/lib/cloudinary";
+import { createProofUploadSignature } from "@/lib/r2";
 import {
   guardPublicRequest,
   handleCorsPreflight,
   jsonPublic,
 } from "@/modules/courses/http";
+import { MAX_PROOF_FILE_BYTES } from "@/modules/courses/proofs";
 
 const SUPPORTED_MIME_TYPES = new Set([
   "application/pdf",
@@ -31,10 +29,15 @@ export async function POST(request: NextRequest) {
   if (blocked) return blocked;
 
   let mimeType: string;
+  let size: number;
   try {
-    const body = (await request.json()) as { mimeType?: unknown };
+    const body = (await request.json()) as {
+      mimeType?: unknown;
+      size?: unknown;
+    };
     mimeType =
       typeof body.mimeType === "string" ? body.mimeType.toLowerCase() : "";
+    size = typeof body.size === "number" ? body.size : 0;
   } catch {
     return jsonPublic(request, { error: "Requisição inválida." }, 400);
   }
@@ -47,9 +50,31 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (!Number.isInteger(size) || size < 1 || size > MAX_PROOF_FILE_BYTES) {
+    return jsonPublic(
+      request,
+      { error: "O comprovativo deve ter entre 1 byte e 4 MB." },
+      400
+    );
+  }
+
   try {
-    const config = getCloudinaryConfig();
-    if (!config) {
+    const signature = await createProofUploadSignature(mimeType, size);
+    return jsonPublic(request, signature, 200, {
+      "Cache-Control": "no-store",
+    });
+  } catch (error) {
+    if (
+      (error as Error).message === "R2_INCOMPLETE" ||
+      (error as Error).message === "R2_PUBLIC_URL_INVALID"
+    ) {
+      return jsonPublic(
+        request,
+        { error: "A configuração do R2 está incompleta ou inválida." },
+        503
+      );
+    }
+    if ((error as Error).message === "R2_REQUIRED") {
       return jsonPublic(
         request,
         { error: "O upload de comprovativos está indisponível." },
@@ -57,20 +82,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const signature = createProofUploadSignature(config, mimeType);
-    return jsonPublic(request, signature, 200, {
-      "Cache-Control": "no-store",
-    });
-  } catch (error) {
-    if ((error as Error).message === "CLOUDINARY_INCOMPLETE") {
-      return jsonPublic(
-        request,
-        { error: "A configuração do Cloudinary está incompleta." },
-        503
-      );
-    }
-
-    console.error("Proof upload signature error:", error);
+    console.error("R2 proof upload signature error:", error);
     return jsonPublic(
       request,
       { error: "Não foi possível iniciar o upload do comprovativo." },

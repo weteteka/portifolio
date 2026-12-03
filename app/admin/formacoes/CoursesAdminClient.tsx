@@ -1153,7 +1153,7 @@ export function CoursesAdminClient({
                             ) : (
                               <>
                                 <Upload className="w-3.5 h-3.5 text-emerald-400" />
-                                <span>Enviar arquivo local (Cloudinary)</span>
+                                <span>Enviar arquivo local (R2)</span>
                               </>
                             )}
                           </button>

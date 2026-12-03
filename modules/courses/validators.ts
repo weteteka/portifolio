@@ -1,4 +1,4 @@
-import { PROOF_UPLOAD_FOLDERS } from "@/lib/cloudinary";
+import { isR2ProofUrl } from "@/lib/r2";
 import {
   CourseLevel,
   CoursePricingType,
@@ -432,46 +432,9 @@ export function validateEnrollmentInput(raw: Record<string, unknown>): CreateEnr
       throw new CourseValidationError("URL do comprovativo inválida.");
     }
 
-    const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
-    let url: URL;
-    try {
-      url = new URL(trimmed);
-    } catch {
+    if (!isR2ProofUrl(trimmed)) {
       throw new CourseValidationError(
-        "URL do comprovativo inválida. Envie a URL segura retornada pelo Cloudinary."
-      );
-    }
-
-    const segments = url.pathname.split("/").filter(Boolean);
-    const resourceType = segments[1];
-    const filename = segments[6] ?? "";
-    const folder = segments.slice(4, 6).join("/");
-    const isPdf = filename.toLowerCase().endsWith(".pdf");
-    const validPublicId =
-      /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:\.(?:pdf|png|jpe?g|webp|gif))?$/i.test(
-        filename
-      );
-    const validCloudinaryUrl =
-      Boolean(cloudName) &&
-      url.protocol === "https:" &&
-      url.hostname === "res.cloudinary.com" &&
-      !url.username &&
-      !url.password &&
-      !url.port &&
-      !url.search &&
-      !url.hash &&
-      segments.length === 7 &&
-      segments[0] === cloudName &&
-      (resourceType === "image" || resourceType === "raw") &&
-      segments[2] === "upload" &&
-      /^v\d+$/.test(segments[3]) &&
-      PROOF_UPLOAD_FOLDERS.some((allowedFolder) => allowedFolder === folder) &&
-      validPublicId &&
-      (isPdf ? resourceType === "raw" : resourceType === "image");
-
-    if (!validCloudinaryUrl) {
-      throw new CourseValidationError(
-        "URL do comprovativo inválida. Use o URL retornado pelo upload assinado do Cloudinary."
+        "URL do comprovativo inválida. Use o URL retornado pelo upload assinado do R2."
       );
     }
 

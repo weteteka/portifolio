@@ -209,15 +209,15 @@ Você pode usar qualquer uma das duas rotas equivalentes:
 | `humanVerified` | `boolean` | Sim | Confirmação da verificação anti-robô |
 | `company` | `string` | Não (honeypot) | **Não exibir ao usuário.** Deixe vazio; bots que preenchem são ignorados |
 | `payment` | `string` (JSON) | Para formações pagas | Em `multipart/form-data`, contém parcela, canal e método |
-| `proofUrl` | `string` | Pagamento na plataforma | URL `secure_url` do comprovativo enviado diretamente ao Cloudinary |
+| `proofUrl` | `string` | Pagamento na plataforma | URL pública do comprovativo enviado diretamente ao Cloudflare R2 |
 
 O ficheiro nunca é enviado ao servidor da API. Para pagamentos na plataforma:
 
-1. Peça uma assinatura ao endpoint `POST /api/public/proofs/signature`, enviando o MIME type do ficheiro.
-2. Envie o ficheiro diretamente para o endpoint de upload do Cloudinary indicado pela assinatura.
-3. Envie a `secure_url` devolvida pelo Cloudinary como `proofUrl` na inscrição.
+1. Peça uma URL pré-assinada ao endpoint `POST /api/public/proofs/signature`, enviando o MIME type e o tamanho do ficheiro.
+2. Envie o ficheiro diretamente para o `uploadUrl` com `PUT` e o header `Content-Type` indicado.
+3. Envie o `publicUrl` devolvido como `proofUrl` na inscrição.
 
-O endpoint de assinatura limita o upload à pasta `enrollments/receipts`, a um nome aleatório e a formatos permitidos. O cliente deve usar a pasta retornada na assinatura e limitar o ficheiro a 4 MB antes do upload. PDFs usam o tipo de recurso `raw`; imagens usam `image`. O servidor valida que `proofUrl` pertence ao Cloudinary configurado e a uma pasta de comprovativos antes de guardar a URL na base de dados. URLs existentes em `portfolio/proofs` continuam aceites.
+O endpoint limita os uploads a 4 MB e a formatos permitidos. Os objetos são gravados em `enrollments/receipts/` com nomes aleatórios e o servidor valida que `proofUrl` pertence ao URL público do R2 configurado e à pasta de comprovativos antes de guardar a URL na base de dados. O bucket R2 precisa de CORS permitindo `PUT` e `OPTIONS`, o header `Content-Type` e as origens reais do front-end. O `R2_PUBLIC_URL` deve permitir leitura pública dos comprovativos; o admin obtém os PDFs através do endpoint protegido `/api/admin/enrollments/{id}/proof`.
 
 Para inscrições sem comprovativo, use `application/json`. Se usar `multipart/form-data` para incluir `payment`, envie `proofUrl` como texto e **não** inclua o ficheiro.
 
@@ -229,10 +229,10 @@ Content-Type: application/json
 ```
 
 ```json
-{ "mimeType": "application/pdf" }
+{ "mimeType": "application/pdf", "size": 153600 }
 ```
 
-O endpoint aceita `application/pdf`, `image/png`, `image/jpeg`, `image/jpg`, `image/webp` e `image/gif`. A resposta contém `cloudName`, `apiKey`, `timestamp`, `folder`, `publicId`, `overwrite`, `allowedFormats`, `resourceType`, `signature` e `maxFileSize`. `apiKey` é a chave pública do Cloudinary; o segredo nunca é enviado ao navegador.
+O endpoint aceita `application/pdf`, `image/png`, `image/jpeg`, `image/jpg`, `image/webp` e `image/gif`. A resposta contém `uploadUrl`, `publicUrl`, `contentType`, `maxFileSize` e `expiresIn`. As credenciais do R2 nunca são enviadas ao navegador.
 
 Envie um `Idempotency-Key` único por inscrição (por exemplo, `crypto.randomUUID()`) e reutilize-o apenas ao repetir exatamente o mesmo pedido. Não reutilize uma chave fixa entre inscrições diferentes. O servidor também usa a combinação formação/e-mail como proteção adicional quando o header não é enviado.
 
@@ -288,35 +288,35 @@ async function uploadComprovativo(file: File): Promise<string> {
     {
       method: "POST",
       headers: buildHeaders(),
-      body: JSON.stringify({ mimeType: file.type }),
+      body: JSON.stringify({ mimeType: file.type, size: file.size }),
       cache: "no-store",
     }
   );
-  const signature = await signatureResponse.json();
+  const signature = await signatureResponse.json() as {
+    error?: string;
+    uploadUrl: string;
+    publicUrl: string;
+    contentType: string;
+    maxFileSize: number;
+  };
   if (!signatureResponse.ok) {
     throw new Error(signature.error || "Não foi possível iniciar o upload.");
   }
 
-  const uploadData = new FormData();
-  uploadData.set("file", file);
-  uploadData.set("api_key", signature.apiKey);
-  uploadData.set("timestamp", String(signature.timestamp));
-  uploadData.set("folder", signature.folder);
-  uploadData.set("public_id", signature.publicId);
-  uploadData.set("overwrite", String(signature.overwrite));
-  uploadData.set("allowed_formats", signature.allowedFormats);
-  uploadData.set("signature", signature.signature);
-
-  const uploadResponse = await fetch(
-    `https://api.cloudinary.com/v1_1/${encodeURIComponent(signature.cloudName)}/${signature.resourceType}/upload`,
-    { method: "POST", body: uploadData }
-  );
-  const uploaded = await uploadResponse.json();
-  if (!uploadResponse.ok || typeof uploaded.secure_url !== "string") {
-    throw new Error(uploaded.error?.message || "Falha no upload para o Cloudinary.");
+  if (file.size === 0 || file.size > signature.maxFileSize) {
+    throw new Error("O comprovativo deve ter entre 1 byte e 4 MB.");
   }
 
-  return uploaded.secure_url;
+  const uploadResponse = await fetch(signature.uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": signature.contentType },
+    body: file,
+  });
+  if (!uploadResponse.ok) {
+    throw new Error("Falha no upload do comprovativo para o R2.");
+  }
+
+  return signature.publicUrl;
 }
 
 export async function listarFormacoes(level?: "BASIC_INTERMEDIATE" | "ADVANCED") {

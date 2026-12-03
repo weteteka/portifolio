@@ -312,7 +312,7 @@ function ProfileModalForm({
                   <p className="mt-2 text-[11px] text-red-400">{uploadError}</p>
                 )}
                 <p className="mt-2 text-[11px] text-zinc-500">
-                  PNG, JPG, WEBP ou GIF até 5 MB. Envio via Cloudinary quando configurado.
+                  PNG, JPG, WEBP ou GIF até 5 MB. Armazenamento no Cloudflare R2.
                 </p>
               </Field>
             </div>

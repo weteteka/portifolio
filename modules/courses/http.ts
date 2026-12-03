@@ -147,7 +147,7 @@ export async function parsePublicEnrollmentBody(
 
     if (uploadedFiles.length > 0) {
       throw new CourseValidationError(
-        "O servidor não recebe ficheiros. Envie o comprovativo diretamente ao Cloudinary e informe a URL em proofUrl."
+        "O servidor não recebe ficheiros. Envie o comprovativo diretamente ao R2 e informe a URL em proofUrl."
       );
     }
 

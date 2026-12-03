@@ -28,9 +28,9 @@ Configure o segredo no `.env` local e nas variáveis de ambiente da Vercel. Não
 
 Em deployments fora da Vercel, configure `TRUSTED_CLIENT_IP_HEADER` apenas quando um proxy confiável substituir esse header; sem isso, a limitação por IP usa um bucket conservador comum.
 
-## Upload de imagens
+## Armazenamento de ficheiros
 
-Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` e `CLOUDINARY_API_SECRET` no `.env` (ou nas variáveis de ambiente da Vercel) para enviar a foto de perfil via Cloudinary. Sem essas variáveis, o upload local salva em `public/uploads/` e funciona apenas fora de ambientes serverless.
+Configure `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` e `R2_PUBLIC_URL` no `.env` (ou nas variáveis de ambiente da Vercel) para armazenar as imagens do portfólio e os comprovativos no Cloudflare R2. O bucket deve permitir acesso público de leitura pelo URL configurado. Para upload direto de comprovativos, configure também CORS no bucket permitindo `PUT` e `OPTIONS` a partir da origem do front-end e o header `Content-Type`. Sem R2 configurado, o upload local funciona apenas fora de ambientes serverless.
 
 ## Formulário de contato
 
