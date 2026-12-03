@@ -30,7 +30,7 @@ Em deployments fora da Vercel, configure `TRUSTED_CLIENT_IP_HEADER` apenas quand
 
 ## Armazenamento de ficheiros
 
-Configure `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` e `R2_PUBLIC_URL` no `.env` (ou nas variáveis de ambiente da Vercel) para armazenar as imagens do portfólio e os comprovativos no Cloudflare R2. O bucket deve permitir acesso público de leitura pelo URL configurado. Para upload direto de comprovativos, configure também CORS no bucket permitindo `PUT` e `OPTIONS` a partir da origem do front-end e o header `Content-Type`. Sem R2 configurado, o upload local funciona apenas fora de ambientes serverless.
+Configure `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` e `R2_PUBLIC_URL` no `.env` (ou nas variáveis de ambiente da Vercel) para armazenar as imagens do portfólio e os comprovativos no Cloudflare R2. As fotos de perfil ficam em `portfolio/`, as imagens dos projetos em `projects/` e os comprovativos em `enrollments/receipts/`. O bucket deve permitir acesso público de leitura pelo URL configurado. Para upload direto de comprovativos, configure também CORS no bucket permitindo `PUT` e `OPTIONS` a partir da origem do front-end e o header `Content-Type`. Sem R2 configurado, o upload local funciona apenas fora de ambientes serverless.
 
 ## Formulário de contato
 

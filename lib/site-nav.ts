@@ -54,10 +54,4 @@ export const siteNavLinks: SiteNavLink[] = [
     description: "Depoimentos de colegas, gestores e clientes.",
     icon: "Quote",
   },
-  {
-    label: "Contato",
-    href: "/contato",
-    description: "Vamos conversar sobre o próximo projeto.",
-    icon: "Send",
-  },
 ];

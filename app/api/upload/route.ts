@@ -72,6 +72,16 @@ export async function POST(request: Request) {
 
     const formData = await request.formData();
     const file = formData.get("file");
+    const requestedFolder = formData.get("folder");
+    const folder =
+      requestedFolder === null ? "portfolio" : requestedFolder;
+
+    if (folder !== "portfolio" && folder !== "projects") {
+      return NextResponse.json(
+        { error: "Destino de upload inválido." },
+        { status: 400 }
+      );
+    }
 
     if (!isUploadedBlob(file)) {
       return NextResponse.json(
@@ -105,7 +115,7 @@ export async function POST(request: Request) {
     }
 
     try {
-      const result = await persistPublicFile(bytes, mimeType, "portfolio");
+      const result = await persistPublicFile(bytes, mimeType, folder);
       return NextResponse.json(result);
     } catch (error) {
       if ((error as Error).message === "R2_PUBLIC_URL_INVALID") {
