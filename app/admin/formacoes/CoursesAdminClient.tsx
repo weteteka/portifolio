@@ -329,7 +329,8 @@ export function CoursesAdminClient({
     return null;
   };
 
-  const handleNextStep = () => {
+  const handleNextStep = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
     const error = validateStep(currentStep);
     if (error) {
       setStepError(error);
