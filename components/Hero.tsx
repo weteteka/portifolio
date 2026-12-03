@@ -4,7 +4,7 @@ import { DynamicIcon } from "./DynamicIcon";
 import { HeroBioButton } from "./HeroBioButton";
 import { HeroImage } from "./HeroImage";
 import { resolveAvatarUrl } from "@/lib/media";
-import { ArrowDown, Download, Sparkles, Briefcase, Award, CheckCircle2 } from "lucide-react";
+import { ArrowDown, Download, Sparkles, Briefcase, Award, CheckCircle2, Eye } from "lucide-react";
 
 interface HeroProps {
   profile: Profile;
@@ -65,6 +65,13 @@ export function Hero({ profile, socials }: HeroProps) {
             <span>Ver Meus Projetos</span>
             <ArrowDown className="w-4 h-4 shrink-0" />
           </Link>
+          <Link
+            href="https://academia-weteteka.vercel.app/"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-700 hover:bg-teal-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-emerald-950/40 transition-all hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+          >
+
+            <span>Visualizar Formação</span>
+          </Link>
 
           {profile.resumeUrl && (
             <a
@@ -89,7 +96,7 @@ export function Hero({ profile, socials }: HeroProps) {
         {/* Social Links Bar */}
         {socials.length > 0 && (
           <div className="flex items-center justify-center flex-wrap gap-2.5 mb-10 sm:mb-12">
-            <span className="text-[11px] sm:text-xs text-zinc-400 font-mono uppercase tracking-wider mr-1">
+            <span className="text-[11px] hidden sm:block text-zinc-400 font-mono uppercase tracking-wider mr-1">
               Redes:
             </span>
             {socials.map((soc) => (
