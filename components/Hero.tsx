@@ -57,6 +57,13 @@ export function Hero({ profile, socials }: HeroProps) {
         {/* Call to Actions - responsive flex */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full sm:w-auto mb-8 sm:mb-10 px-4 sm:px-0">
           <HeroBioButton bio={profile.aboutMe} />
+          <Link
+            href="https://academia-weteteka.vercel.app/"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-semibold text-xs sm:text-sm transition-all hover:-translate-y-0.5"
+          >
+
+            <span>Visualizar Formação</span>
+          </Link>
 
           <Link
             href="/projetos"
@@ -64,13 +71,6 @@ export function Hero({ profile, socials }: HeroProps) {
           >
             <span>Ver Meus Projetos</span>
             <ArrowDown className="w-4 h-4 shrink-0" />
-          </Link>
-          <Link
-            href="https://academia-weteteka.vercel.app/"
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-700 hover:bg-teal-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-emerald-950/40 transition-all hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
-          >
-
-            <span>Visualizar Formação</span>
           </Link>
 
           {profile.resumeUrl && (
