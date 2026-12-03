@@ -47,6 +47,8 @@ type PublicEnrollmentResult = {
 };
 
 const IDEMPOTENCY_PENDING_TTL_MS = 15 * 60 * 1000;
+const DEFAULT_APPROVAL_REVIEW_MESSAGE =
+  "O seu pagamento foi confirmado. Seja bem-vindo(a) à formação!";
 
 function isPublicEnrollmentResult(
   value: unknown
@@ -319,6 +321,19 @@ export const coursesService = {
     reviewMessage?: string | null
   ): Promise<CourseEnrollmentDTO> {
     const status: EnrollmentStatus = assertEnrollmentStatus(rawStatus);
+    const normalizedReviewMessage =
+      status === "APPROVED"
+        ? DEFAULT_APPROVAL_REVIEW_MESSAGE
+        : status === "REJECTED"
+          ? reviewMessage?.trim() || null
+          : null;
+
+    if (status === "REJECTED" && !normalizedReviewMessage) {
+      throw new CourseValidationError(
+        "Escreva uma mensagem para explicar a recusa da inscrição."
+      );
+    }
+
     const existing = await coursesRepository.findEnrollmentById(enrollmentId);
     if (!existing) {
       throw new CourseValidationError("Inscrição não encontrada.", 404);
@@ -343,13 +358,17 @@ export const coursesService = {
     const updated = await coursesRepository.updateEnrollmentStatus(
       enrollmentId,
       status,
-      reviewMessage
+      normalizedReviewMessage
     );
 
     if (
       course &&
       status !== "PENDING" &&
-      (status !== existing.status || Boolean(reviewMessage?.trim()))
+      (status !== existing.status ||
+        Boolean(
+          normalizedReviewMessage &&
+            normalizedReviewMessage !== existing.reviewMessage
+        ))
     ) {
       const level = course.level as CourseLevel;
       const trackingUrl = buildTrackingUrl(updated.id);
@@ -365,7 +384,7 @@ export const coursesService = {
           startDate: course.startDate ? course.startDate.toISOString() : null,
         },
         updated,
-        reviewMessage ?? null,
+        normalizedReviewMessage,
         trackingUrl
       );
     }

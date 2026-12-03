@@ -23,6 +23,7 @@ import {
   Mail,
   MessageSquare,
   Phone,
+  RotateCcw,
   User,
   X,
 } from "lucide-react";
@@ -48,9 +49,9 @@ export function EnrollmentDetailClient({
   const [reviewMessage, setReviewMessage] = useState(
     initialEnrollment.reviewMessage ?? ""
   );
-  const [submitting, setSubmitting] = useState<"APPROVED" | "REJECTED" | null>(
-    null
-  );
+  const [submitting, setSubmitting] = useState<
+    "APPROVED" | "REJECTED" | "PENDING" | null
+  >(null);
   const [notification, setNotification] = useState<{
     type: "success" | "error";
     text: string;
@@ -72,10 +73,10 @@ export function EnrollmentDetailClient({
   };
 
   const handleReview = async (status: "APPROVED" | "REJECTED") => {
-    if (!reviewMessage.trim()) {
+    if (status === "REJECTED" && !reviewMessage.trim()) {
       showNotification(
         "error",
-        "Escreva uma mensagem para enviar ao aluno por WhatsApp e E-mail."
+        "Escreva uma mensagem para explicar a recusa da inscrição."
       );
       return;
     }
@@ -87,7 +88,9 @@ export function EnrollmentDetailClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           status,
-          reviewMessage: reviewMessage.trim(),
+          ...(status === "REJECTED"
+            ? { reviewMessage: reviewMessage.trim() }
+            : {}),
         }),
       });
 
@@ -98,6 +101,7 @@ export function EnrollmentDetailClient({
 
       const updated = result.enrollment as CourseEnrollmentDTO;
       setEnrollment(updated);
+      setReviewMessage(updated.reviewMessage ?? "");
       showNotification(
         "success",
         status === "APPROVED"
@@ -109,6 +113,35 @@ export function EnrollmentDetailClient({
       showNotification(
         "error",
         err instanceof Error ? err.message : "Erro ao atualizar inscrição."
+      );
+    } finally {
+      setSubmitting(null);
+    }
+  };
+
+  const handleReevaluate = async () => {
+    setSubmitting("PENDING");
+    try {
+      const res = await fetch(`/api/admin/enrollments/${enrollment.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "PENDING" }),
+      });
+
+      const result = await res.json();
+      if (!res.ok) {
+        throw new Error(result.error || "Erro ao reavaliar inscrição.");
+      }
+
+      const updated = result.enrollment as CourseEnrollmentDTO;
+      setEnrollment(updated);
+      setReviewMessage("");
+      showNotification("success", "Inscrição voltou ao estado pendente.");
+      router.refresh();
+    } catch (err) {
+      showNotification(
+        "error",
+        err instanceof Error ? err.message : "Erro ao reavaliar inscrição."
       );
     } finally {
       setSubmitting(null);
@@ -314,8 +347,8 @@ export function EnrollmentDetailClient({
               </h3>
             </div>
             <p className="text-xs text-zinc-400">
-              A mensagem abaixo será enviada para o WhatsApp e para o e-mail do
-              aluno ao aprovar ou rejeitar a inscrição.
+              A aprovação usa uma mensagem padrão. Para rejeitar, escreva uma
+              mensagem que será enviada ao aluno por WhatsApp e e-mail.
             </p>
           </div>
 
@@ -326,53 +359,84 @@ export function EnrollmentDetailClient({
             </div>
           )}
 
-          <div>
-            <label
-              htmlFor="review-message"
-              className="block text-xs font-medium text-zinc-300 mb-2"
-            >
-              Mensagem para o Aluno (WhatsApp & E-mail){" "}
-              <span className="text-red-400">*</span>
-            </label>
-            <textarea
-              id="review-message"
-              rows={4}
-              value={reviewMessage}
-              onChange={(e) => setReviewMessage(e.target.value)}
-              placeholder="Ex: Pagamento confirmado! Seja bem-vindo à turma. O link do grupo será enviado em breve."
-              className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-3 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500 transition-colors"
-            />
-          </div>
+          {enrollment.status === "PENDING" ? (
+            <>
+              <div>
+                <label
+                  htmlFor="review-message"
+                  className="block text-xs font-medium text-zinc-300 mb-2"
+                >
+                  Mensagem para o Aluno (necessária apenas para rejeitar)
+                </label>
+                <textarea
+                  id="review-message"
+                  rows={4}
+                  value={reviewMessage}
+                  onChange={(e) => setReviewMessage(e.target.value)}
+                  placeholder="Explique o motivo da recusa."
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-3 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                />
+              </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-zinc-800">
-            <button
-              type="button"
-              disabled={submitting !== null}
-              onClick={() => handleReview("APPROVED")}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs sm:text-sm font-semibold text-white transition-colors"
-            >
-              {submitting === "APPROVED" ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Check className="w-4 h-4" />
-              )}
-              <span>Aprovar Inscrição</span>
-            </button>
+              <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-zinc-800">
+                <button
+                  type="button"
+                  disabled={submitting !== null}
+                  onClick={() => handleReview("APPROVED")}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs sm:text-sm font-semibold text-white transition-colors"
+                >
+                  {submitting === "APPROVED" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Check className="w-4 h-4" />
+                  )}
+                  <span>Aprovar Inscrição</span>
+                </button>
 
-            <button
-              type="button"
-              disabled={submitting !== null}
-              onClick={() => handleReview("REJECTED")}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 disabled:opacity-50 text-red-300 border border-red-500/30 text-xs sm:text-sm font-semibold transition-colors"
-            >
-              {submitting === "REJECTED" ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <X className="w-4 h-4" />
+                <button
+                  type="button"
+                  disabled={submitting !== null}
+                  onClick={() => handleReview("REJECTED")}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 disabled:opacity-50 text-red-300 border border-red-500/30 text-xs sm:text-sm font-semibold transition-colors"
+                >
+                  {submitting === "REJECTED" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <X className="w-4 h-4" />
+                  )}
+                  <span>Rejeitar Inscrição</span>
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {reviewMessage && (
+                <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
+                  <p className="mb-1 text-xs font-medium text-zinc-400">
+                    Mensagem enviada ao aluno
+                  </p>
+                  <p className="whitespace-pre-wrap text-sm text-zinc-200">
+                    {reviewMessage}
+                  </p>
+                </div>
               )}
-              <span>Rejeitar Inscrição</span>
-            </button>
-          </div>
+              <div className="border-t border-zinc-800 pt-4">
+                <button
+                  type="button"
+                  disabled={submitting !== null}
+                  onClick={handleReevaluate}
+                  className="inline-flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-5 py-2.5 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/20 disabled:opacity-50 sm:text-sm"
+                >
+                  {submitting === "PENDING" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <RotateCcw className="h-4 w-4" />
+                  )}
+                  <span>Reavaliar Inscrição</span>
+                </button>
+              </div>
+            </>
+          )}
         </section>
       </main>
     </div>

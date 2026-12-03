@@ -20,7 +20,9 @@ export async function getPortfolioData(): Promise<PortfolioData> {
   });
 
   if (!profile) {
-    return createEmptyPortfolioData();
+    const emptyData = createEmptyPortfolioData();
+    emptyData.profile.projectsCompleted = await prisma.project.count();
+    return emptyData;
   }
 
   const [
@@ -55,7 +57,7 @@ export async function getPortfolioData(): Promise<PortfolioData> {
       location: profile.location,
       availability: profile.availability,
       yearsOfExperience: profile.yearsOfExperience,
-      projectsCompleted: profile.projectsCompleted,
+      projectsCompleted: projects.length,
       happyClients: profile.happyClients,
       resumeUrl: profile.resumeUrl,
     },

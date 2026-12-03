@@ -375,23 +375,13 @@ function ProfileModalForm({
                 />
               </Field>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Field label="Anos de Experiência">
                   <input
                     type="number"
                     value={draft.yearsOfExperience}
                     onChange={(event) =>
                       update("yearsOfExperience", Number(event.target.value) || 0)
-                    }
-                    className={inputClassName}
-                  />
-                </Field>
-                <Field label="Projetos Concluídos">
-                  <input
-                    type="number"
-                    value={draft.projectsCompleted}
-                    onChange={(event) =>
-                      update("projectsCompleted", Number(event.target.value) || 0)
                     }
                     className={inputClassName}
                   />
