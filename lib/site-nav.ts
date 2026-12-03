@@ -54,4 +54,10 @@ export const siteNavLinks: SiteNavLink[] = [
     description: "Depoimentos de colegas, gestores e clientes.",
     icon: "Quote",
   },
+  {
+    label: "Formação",
+    href: "https://academia-weteteka.vercel.app/",
+    description: "Formação acadêmica, cursos e certificações.",
+    icon: "BookOpen",
+  },
 ];
