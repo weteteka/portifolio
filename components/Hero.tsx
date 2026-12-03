@@ -21,6 +21,9 @@ export function Hero({ profile, socials }: HeroProps) {
       <div className="absolute top-1/3 left-1/4 w-48 sm:w-[350px] h-48 sm:h-[350px] bg-cyan-500/10 rounded-full blur-[90px] sm:blur-[120px] pointer-events-none" />
 
       <div className="max-w-5xl mx-auto relative z-10 w-full flex flex-col items-center text-center">
+        <div className="flex items-center relative px-3 py-3 rounded-full bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 text-xs sm:text-sm font-medium mb-6 sm:mb-8 backdrop-blur-sm shadow-sm max-w-full">
+          <span style={{"left": "6px"}} className="w-3 h-3 absolute rounded-full bg-emerald-400 shrink-0 animate-ping"></span>
+        </div>
         {/* Profile Photo with Glow */}
         <div className="avatar-motion relative mb-6 sm:mb-8 rounded-full group shrink-0">
           <div className="absolute -inset-1.5 hidden bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 rounded-full blur opacity-75 group-hover:opacity-100 transition duration-500 sm:block"></div>
@@ -43,6 +46,9 @@ export function Hero({ profile, socials }: HeroProps) {
           {profile.role}{" "}
           <span className="font-mono text-emerald-400">&lt;/&gt;</span>
         </p>
+        <div className="flex items-center relative px-3 py-3 rounded-full bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 text-xs sm:text-sm font-medium mb-6 sm:mb-8 backdrop-blur-sm shadow-sm max-w-full">
+          <span className="truncate">{profile.availability}</span>
+        </div>
 
         {profile.availability.trim() && (
           <div className="inline-flex items-center gap-2 rounded-full border border-emerald-800/60 bg-emerald-950/60 px-3 py-1.5 text-xs font-medium text-emerald-300 shadow-sm backdrop-blur-sm mb-3">
