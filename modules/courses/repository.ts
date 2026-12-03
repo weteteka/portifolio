@@ -362,6 +362,13 @@ export const coursesRepository = {
     return prisma.courseEnrollment.findUnique({ where: { id } });
   },
 
+  async deleteEnrollment(id: string): Promise<boolean> {
+    const result = await prisma.courseEnrollment.deleteMany({
+      where: { id },
+    });
+    return result.count > 0;
+  },
+
   async findEnrollmentWithCourseById(id: string): Promise<{
     enrollment: CourseEnrollmentDTO;
     course: {

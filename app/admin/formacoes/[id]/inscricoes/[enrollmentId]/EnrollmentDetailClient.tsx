@@ -12,6 +12,7 @@ import {
 import {
   AlertCircle,
   ArrowLeft,
+  AlertTriangle,
   Calendar,
   Check,
   CheckCircle,
@@ -24,6 +25,7 @@ import {
   MessageSquare,
   Phone,
   RotateCcw,
+  Trash2,
   User,
   X,
 } from "lucide-react";
@@ -52,6 +54,8 @@ export function EnrollmentDetailClient({
   const [submitting, setSubmitting] = useState<
     "APPROVED" | "REJECTED" | "PENDING" | null
   >(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [notification, setNotification] = useState<{
     type: "success" | "error";
     text: string;
@@ -148,6 +152,29 @@ export function EnrollmentDetailClient({
     }
   };
 
+  const handleDeleteEnrollment = async () => {
+    setDeleting(true);
+    try {
+      const response = await fetch(
+        `/api/admin/enrollments/${enrollment.id}`,
+        { method: "DELETE" }
+      );
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(result.error || "Erro ao eliminar inscrição.");
+      }
+
+      router.push(`/admin/formacoes/${course.id}`);
+      router.refresh();
+    } catch (error) {
+      showNotification(
+        "error",
+        error instanceof Error ? error.message : "Erro ao eliminar inscrição."
+      );
+      setDeleting(false);
+    }
+  };
+
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/admin/login");
@@ -224,13 +251,23 @@ export function EnrollmentDetailClient({
               </div>
             </div>
 
-            <span
-              className={`self-start sm:self-center text-xs font-semibold px-3 py-1 rounded-full border ${statusBadgeClass(
-                enrollment.status
-              )}`}
-            >
-              {ENROLLMENT_STATUS_LABELS[enrollment.status]}
-            </span>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+              <span
+                className={`text-xs font-semibold px-3 py-1 rounded-full border ${statusBadgeClass(
+                  enrollment.status
+                )}`}
+              >
+                {ENROLLMENT_STATUS_LABELS[enrollment.status]}
+              </span>
+              <button
+                type="button"
+                onClick={() => setDeleteDialogOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-300 transition-colors hover:bg-red-500/20"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Eliminar inscrição
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
@@ -439,6 +476,58 @@ export function EnrollmentDetailClient({
           )}
         </section>
       </main>
+
+      {deleteDialogOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-enrollment-title"
+          aria-describedby="delete-enrollment-description"
+        >
+          <div className="w-full max-w-md space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 text-red-300">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <h2
+                  id="delete-enrollment-title"
+                  className="text-base font-bold text-white"
+                >
+                  Eliminar inscrição?
+                </h2>
+                <p
+                  id="delete-enrollment-description"
+                  className="text-sm leading-relaxed text-zinc-400"
+                >
+                  A inscrição de <strong className="text-zinc-200">{enrollment.studentName}</strong> será
+                  removida permanentemente. Esta ação não pode ser desfeita.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteDialogOpen(false)}
+                className="rounded-xl bg-zinc-800 px-4 py-2.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-700 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleDeleteEnrollment}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-red-500 disabled:opacity-50"
+              >
+                {deleting && <Loader2 className="h-4 w-4 animate-spin" />}
+                Eliminar inscrição
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

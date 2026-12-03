@@ -315,6 +315,13 @@ export const coursesService = {
     await coursesRepository.delete(id);
   },
 
+  async deleteEnrollment(enrollmentId: string): Promise<void> {
+    const deleted = await coursesRepository.deleteEnrollment(enrollmentId);
+    if (!deleted) {
+      throw new CourseValidationError("Inscrição não encontrada.", 404);
+    }
+  },
+
   async reviewEnrollment(
     enrollmentId: string,
     rawStatus: unknown,

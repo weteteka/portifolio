@@ -50,3 +50,35 @@ export async function PATCH(
     return handleCourseApiError(error);
   }
 }
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json(
+        { error: "Acesso não autorizado." },
+        { status: 401 }
+      );
+    }
+
+    const crossOrigin = rejectCrossOriginMutation(request);
+    if (crossOrigin) return crossOrigin;
+
+    const rateLimited = await limitBySubject(
+      "admin-mutations",
+      session.userId,
+      60,
+      60_000
+    );
+    if (rateLimited) return rateLimited;
+
+    const { id } = await context.params;
+    await coursesService.deleteEnrollment(id);
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    return handleCourseApiError(error);
+  }
+}
