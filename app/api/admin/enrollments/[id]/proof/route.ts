@@ -4,7 +4,10 @@ import { coursesService } from "@/modules/courses/service";
 import { handleCourseApiError } from "@/modules/courses/http";
 import { limitBySubject } from "@/lib/rate-limit";
 import { MAX_PROOF_FILE_BYTES } from "@/modules/courses/proofs";
-import { isR2PublicObjectUrl } from "@/lib/r2";
+import {
+  isR2PublicObjectUrl,
+  resolveStoredR2PublicUrl,
+} from "@/lib/r2";
 
 export async function GET(
   request: Request,
@@ -37,7 +40,8 @@ export async function GET(
       : `inline; filename="${proof.filename}"`;
 
     if (proof.redirectUrl) {
-      const proofUrl = new URL(proof.redirectUrl, request.url);
+      const resolvedProofUrl = resolveStoredR2PublicUrl(proof.redirectUrl);
+      const proofUrl = new URL(resolvedProofUrl, request.url);
       const isLegacyCloudinaryUrl =
         proofUrl.protocol === "https:" &&
         proofUrl.hostname === "res.cloudinary.com" &&
@@ -95,7 +99,7 @@ export async function GET(
         });
       }
 
-      return NextResponse.redirect(proof.redirectUrl, 302);
+      return NextResponse.redirect(resolvedProofUrl, 302);
     }
 
     return new NextResponse(new Uint8Array(proof.bytes ?? Buffer.alloc(0)), {
@@ -108,6 +112,18 @@ export async function GET(
       },
     });
   } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === "R2_PUBLIC_URL_INVALID"
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "R2_PUBLIC_URL deve ser o domínio público do bucket (r2.dev ou domínio personalizado), não o endpoint da API S3.",
+        },
+        { status: 503 }
+      );
+    }
     return handleCourseApiError(error);
   }
 }

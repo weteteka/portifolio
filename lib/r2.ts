@@ -54,12 +54,67 @@ export function getR2PublicBaseUrl(): string | null {
     url.username ||
     url.password ||
     url.search ||
-    url.hash
+    url.hash ||
+    url.hostname.endsWith(".r2.cloudflarestorage.com")
   ) {
     throw new Error("R2_PUBLIC_URL_INVALID");
   }
 
   return value.replace(/\/+$/, "");
+}
+
+export function resolveStoredR2PublicUrl(value: string): string {
+  const accountId = process.env.R2_ACCOUNT_ID?.trim();
+  if (!accountId) return value;
+
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return value;
+  }
+
+  if (
+    url.protocol !== "https:" ||
+    url.hostname !== `${accountId}.r2.cloudflarestorage.com` ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  ) {
+    return value;
+  }
+
+  const bucket = process.env.R2_BUCKET?.trim();
+  const segments = url.pathname.split("/").filter(Boolean);
+  if (bucket && segments[0] === bucket) segments.shift();
+
+  const key = segments.join("/");
+  if (!key.startsWith("portfolio/") && !key.startsWith("enrollments/receipts/")) {
+    return value;
+  }
+
+  const configuredPublicUrl = process.env.R2_PUBLIC_URL?.trim();
+  if (!configuredPublicUrl) return value;
+
+  let publicBaseUrl: URL;
+  try {
+    publicBaseUrl = new URL(configuredPublicUrl);
+  } catch {
+    return value;
+  }
+  if (
+    publicBaseUrl.protocol !== "https:" ||
+    publicBaseUrl.username ||
+    publicBaseUrl.password ||
+    publicBaseUrl.search ||
+    publicBaseUrl.hash ||
+    publicBaseUrl.hostname.endsWith(".r2.cloudflarestorage.com")
+  ) {
+    return value;
+  }
+
+  return publicObjectUrl(configuredPublicUrl.replace(/\/+$/, ""), key);
 }
 
 export function getR2Config(): R2Config | null {
@@ -131,30 +186,50 @@ export async function createProofUploadSignature(
 }
 
 export function isR2ProofUrl(value: string): boolean {
-  const publicBase = getR2PublicBaseUrl();
-  if (!publicBase) return false;
-
   let url: URL;
-  let base: URL;
   try {
     url = new URL(value);
-    base = new URL(publicBase);
   } catch {
     return false;
   }
 
-  const basePath = base.pathname.replace(/\/+$/, "");
-  const keyPath = url.pathname.slice(basePath.length).replace(/^\/+/, "");
-  const filename = keyPath.slice("enrollments/receipts/".length);
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  ) {
+    return false;
+  }
 
+  const accountId = process.env.R2_ACCOUNT_ID?.trim();
+  const bucket = process.env.R2_BUCKET?.trim();
+  let keyPath: string | null = null;
+
+  if (accountId && url.hostname === `${accountId}.r2.cloudflarestorage.com`) {
+    const segments = url.pathname.split("/").filter(Boolean);
+    if (bucket && segments[0] === bucket) segments.shift();
+    keyPath = segments.join("/");
+  } else {
+    const publicBase = getR2PublicBaseUrl();
+    if (!publicBase) return false;
+
+    const base = new URL(publicBase);
+    const basePath = base.pathname.replace(/\/+$/, "");
+    if (
+      url.origin !== base.origin ||
+      !url.pathname.startsWith(`${basePath}/`)
+    ) {
+      return false;
+    }
+
+    keyPath = url.pathname.slice(basePath.length).replace(/^\/+/, "");
+  }
+
+  const filename = keyPath.slice("enrollments/receipts/".length);
   return (
-    url.protocol === "https:" &&
-    url.origin === base.origin &&
-    !url.username &&
-    !url.password &&
-    !url.search &&
-    !url.hash &&
-    url.pathname.startsWith(`${basePath}/enrollments/receipts/`) &&
+    keyPath.startsWith("enrollments/receipts/") &&
     /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(?:pdf|png|jpe?g|gif|webp)$/i.test(
       filename
     )

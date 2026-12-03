@@ -108,13 +108,19 @@ export async function POST(request: Request) {
       const result = await persistPublicFile(bytes, mimeType, "portfolio");
       return NextResponse.json(result);
     } catch (error) {
-      if (
-        (error as Error).message === "R2_INCOMPLETE" ||
-        (error as Error).message === "R2_PUBLIC_URL_INVALID"
-      ) {
+      if ((error as Error).message === "R2_PUBLIC_URL_INVALID") {
         return NextResponse.json(
           {
-            error: "A configuração do R2 está incompleta ou inválida.",
+            error:
+              "R2_PUBLIC_URL deve ser o domínio público do bucket (r2.dev ou domínio personalizado), não o endpoint da API S3.",
+          },
+          { status: 500 }
+        );
+      }
+      if ((error as Error).message === "R2_INCOMPLETE") {
+        return NextResponse.json(
+          {
+            error: "A configuração do R2 está incompleta.",
           },
           { status: 500 }
         );

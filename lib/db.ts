@@ -8,6 +8,7 @@ import type {
   Tool,
 } from "../types/portfolio";
 import { Prisma } from "@prisma/client";
+import { resolveStoredR2PublicUrl } from "./r2";
 
 const PROFILE_ID = "profile-main";
 
@@ -48,7 +49,7 @@ export async function getPortfolioData(): Promise<PortfolioData> {
       role: profile.role,
       tagline: profile.tagline,
       aboutMe: profile.aboutMe,
-      avatarUrl: profile.avatarUrl,
+      avatarUrl: resolveStoredR2PublicUrl(profile.avatarUrl),
       email: profile.email,
       phone: profile.phone,
       location: profile.location,
