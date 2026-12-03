@@ -47,7 +47,7 @@ export function Hero({ profile, socials }: HeroProps) {
           <span className="font-mono text-emerald-400">&lt;/&gt;</span>
         </p>
         <div className="flex items-center relative px-8 py-3 rounded bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 text-xs sm:text-sm font-medium mb-6 sm:mb-8 backdrop-blur-sm shadow-sm max-w-full">
-          <span className="truncate border border-zinc-700">{profile.availability}</span>
+          <span className="truncate font-bold">{profile.availability}</span>
         </div>
 
         <p className="text-xs sm:text-sm md:text-base text-zinc-400 max-w-2xl mb-6 sm:mb-8 leading-relaxed px-2">
