@@ -46,19 +46,9 @@ export function Hero({ profile, socials }: HeroProps) {
           {profile.role}{" "}
           <span className="font-mono text-emerald-400">&lt;/&gt;</span>
         </p>
-        <div className="flex items-center relative px-3 py-3 rounded-full bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 text-xs sm:text-sm font-medium mb-6 sm:mb-8 backdrop-blur-sm shadow-sm max-w-full">
+        <div className="flex items-center relative px-8 py-3 rounded bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 text-xs sm:text-sm font-medium mb-6 sm:mb-8 backdrop-blur-sm shadow-sm max-w-full">
           <span className="truncate">{profile.availability}</span>
         </div>
-
-        {profile.availability.trim() && (
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-800/60 bg-emerald-950/60 px-3 py-1.5 text-xs font-medium text-emerald-300 shadow-sm backdrop-blur-sm mb-3">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-            </span>
-            <span>{profile.availability}</span>
-          </div>
-        )}
 
         <p className="text-xs sm:text-sm md:text-base text-zinc-400 max-w-2xl mb-6 sm:mb-8 leading-relaxed px-2">
           {profile.tagline}
