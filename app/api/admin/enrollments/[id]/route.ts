@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { getSessionUser } from "@/lib/auth";
 import { coursesService } from "@/modules/courses/service";
 import { handleCourseApiError } from "@/modules/courses/http";
@@ -76,7 +77,8 @@ export async function DELETE(
     if (rateLimited) return rateLimited;
 
     const { id } = await context.params;
-    await coursesService.deleteEnrollment(id);
+    const courseId = await coursesService.deleteEnrollment(id);
+    revalidatePath(`/admin/formacoes/${courseId}`);
     return NextResponse.json({ success: true });
   } catch (error) {
     return handleCourseApiError(error);

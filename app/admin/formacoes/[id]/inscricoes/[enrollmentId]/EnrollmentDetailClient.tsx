@@ -165,7 +165,6 @@ export function EnrollmentDetailClient({
       }
 
       router.push(`/admin/formacoes/${course.id}`);
-      router.refresh();
     } catch (error) {
       showNotification(
         "error",
