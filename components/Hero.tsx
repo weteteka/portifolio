@@ -59,6 +59,8 @@ export function Hero({ profile, socials }: HeroProps) {
           <HeroBioButton bio={profile.aboutMe} />
           <Link
             href="https://academia-weteteka.vercel.app/"
+            target="_blank"
+            rel="noopener noreferrer"
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-semibold text-xs sm:text-sm transition-all hover:-translate-y-0.5"
           >
 
