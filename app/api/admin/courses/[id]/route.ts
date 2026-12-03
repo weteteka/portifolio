@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, verifyPassword } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { coursesService } from "@/modules/courses/service";
 import { handleCourseApiError } from "@/modules/courses/http";
 import { limitBySubject } from "@/lib/rate-limit";
@@ -69,7 +70,7 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -81,7 +82,7 @@ export async function DELETE(
       );
     }
 
-    const crossOrigin = rejectCrossOriginMutation(_request);
+    const crossOrigin = rejectCrossOriginMutation(request);
     if (crossOrigin) return crossOrigin;
 
     const rateLimited = await limitBySubject(
@@ -93,7 +94,64 @@ export async function DELETE(
     if (rateLimited) return rateLimited;
 
     const { id } = await context.params;
-    await coursesService.deleteCourse(id);
+    let body: Record<string, unknown> = {};
+    const bodyText = await request.text();
+    if (bodyText.trim()) {
+      let parsedBody: unknown;
+      try {
+        parsedBody = JSON.parse(bodyText);
+      } catch {
+        return NextResponse.json(
+          { error: "Corpo da requisição inválido." },
+          { status: 400 }
+        );
+      }
+      if (
+        typeof parsedBody !== "object" ||
+        parsedBody === null ||
+        Array.isArray(parsedBody)
+      ) {
+        return NextResponse.json(
+          { error: "Corpo da requisição inválido." },
+          { status: 400 }
+        );
+      }
+      body = parsedBody as Record<string, unknown>;
+    }
+
+    const course = await coursesService.getAdminCourse(id);
+    let approvedEnrollmentsConfirmed = false;
+    if (course.enrollmentCounts.approved > 0) {
+      const passwordRateLimited = await limitBySubject(
+        "admin-course-delete-password",
+        session.userId,
+        5,
+        15 * 60_000
+      );
+      if (passwordRateLimited) return passwordRateLimited;
+
+      const password =
+        typeof body.password === "string" ? body.password : "";
+      const admin = await prisma.user.findUnique({
+        where: { id: session.userId },
+        select: { passwordHash: true },
+      });
+      if (
+        !admin ||
+        password.length === 0 ||
+        password.length > 128 ||
+        !(await verifyPassword(password, admin.passwordHash))
+      ) {
+        return NextResponse.json(
+          { error: "Senha do administrador incorreta." },
+          { status: 403 }
+        );
+      }
+
+      approvedEnrollmentsConfirmed = true;
+    }
+
+    await coursesService.deleteCourse(id, approvedEnrollmentsConfirmed);
     return NextResponse.json({ success: true });
   } catch (error) {
     return handleCourseApiError(error);

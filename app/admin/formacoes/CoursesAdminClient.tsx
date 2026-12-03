@@ -176,6 +176,9 @@ export function CoursesAdminClient({
   const [uploadingImage, setUploadingImage] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [courseToDelete, setCourseToDelete] = useState<CourseDTO | null>(null);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [message, setMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -475,31 +478,42 @@ export function CoursesAdminClient({
     }
   };
 
-  const handleDelete = async (course: CourseDTO) => {
+  const handleDelete = (course: CourseDTO) => {
+    setCourseToDelete(course);
+    setDeletePassword("");
+    setDeleteError(null);
+  };
+
+  const confirmDelete = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!courseToDelete) return;
     if (
-      !window.confirm(
-        `Tem certeza que deseja eliminar "${course.name}"? Todas as inscrições associadas também serão removidas.`
-      )
+      courseToDelete.enrollmentCounts.approved > 0 &&
+      !deletePassword
     ) {
+      setDeleteError("Informe a senha do administrador para continuar.");
       return;
     }
 
-    setDeletingId(course.id);
+    setDeletingId(courseToDelete.id);
     try {
-      const res = await fetch(`/api/admin/courses/${course.id}`, {
+      const res = await fetch(`/api/admin/courses/${courseToDelete.id}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: deletePassword }),
       });
       const result = await res.json();
       if (!res.ok) {
         throw new Error(result.error || "Erro ao eliminar formação.");
       }
 
-      setCourses((prev) => prev.filter((c) => c.id !== course.id));
+      setCourses((prev) => prev.filter((c) => c.id !== courseToDelete.id));
+      setCourseToDelete(null);
+      setDeletePassword("");
       showNotification("success", "Formação eliminada com sucesso.");
       router.refresh();
     } catch (err) {
-      showNotification(
-        "error",
+      setDeleteError(
         err instanceof Error ? err.message : "Erro ao eliminar formação."
       );
     } finally {
@@ -1474,6 +1488,98 @@ export function CoursesAdminClient({
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {courseToDelete && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-course-title"
+          aria-describedby="delete-course-description"
+        >
+          <form
+            onSubmit={confirmDelete}
+            className="w-full max-w-md space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900 p-5 shadow-2xl"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/10 text-red-400">
+                <AlertCircle className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 id="delete-course-title" className="text-lg font-semibold text-white">
+                  Eliminar formação?
+                </h2>
+                <p id="delete-course-description" className="mt-1 text-sm text-zinc-400">
+                  A formação “{courseToDelete.name}” e todas as inscrições
+                  associadas serão eliminadas. Esta ação não pode ser desfeita.
+                </p>
+              </div>
+            </div>
+
+            {courseToDelete.enrollmentCounts.approved > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm text-amber-300">
+                  Esta formação tem {courseToDelete.enrollmentCounts.approved}{" "}
+                  inscrição(ões) aprovada(s). Confirme a sua senha de
+                  administrador para autorizar a exclusão.
+                </p>
+                <label
+                  htmlFor="delete-course-password"
+                  className="block text-xs font-medium text-zinc-300"
+                >
+                  Senha atual do administrador
+                </label>
+                <input
+                  id="delete-course-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={deletePassword}
+                  onChange={(event) => {
+                    setDeletePassword(event.target.value);
+                    setDeleteError(null);
+                  }}
+                  required
+                  maxLength={128}
+                  className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+            )}
+
+            {deleteError && (
+              <p role="alert" className="text-sm text-red-300">
+                {deleteError}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setCourseToDelete(null);
+                  setDeletePassword("");
+                  setDeleteError(null);
+                }}
+                disabled={deletingId === courseToDelete.id}
+                className="rounded-xl bg-zinc-800 px-4 py-2 text-sm font-medium text-zinc-300 transition-colors hover:bg-zinc-700 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={deletingId === courseToDelete.id}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-500 disabled:opacity-50"
+              >
+                {deletingId === courseToDelete.id ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+                Eliminar formação
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

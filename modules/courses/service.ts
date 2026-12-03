@@ -307,11 +307,24 @@ export const coursesService = {
     return coursesRepository.update(id, update);
   },
 
-  async deleteCourse(id: string): Promise<void> {
+  async deleteCourse(
+    id: string,
+    approvedEnrollmentsConfirmed = false
+  ): Promise<void> {
     const existing = await coursesRepository.findRawById(id);
     if (!existing) {
       throw new CourseValidationError("Formação não encontrada.", 404);
     }
+
+    const approvedEnrollments =
+      await coursesRepository.countApprovedEnrollments(id);
+    if (approvedEnrollments > 0 && !approvedEnrollmentsConfirmed) {
+      throw new CourseValidationError(
+        "Informe a senha do administrador para eliminar uma formação com inscrições aprovadas.",
+        403
+      );
+    }
+
     await coursesRepository.delete(id);
   },
 

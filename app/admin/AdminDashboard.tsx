@@ -75,6 +75,7 @@ type TabType =
   | "experiences"
   | "recommendations"
   | "socials";
+type DeletableTab = Exclude<TabType, "profile">;
 type ProjectModalStep = 1 | 2 | 3;
 const PROJECT_MODAL_STEPS: { step: ProjectModalStep; title: string }[] = [
   { step: 1, title: "Informações" },
@@ -93,6 +94,12 @@ export function AdminDashboard({ initialData, user }: AdminDashboardProps) {
   const [projectStep, setProjectStep] = useState<ProjectModalStep>(1);
   const [uploadingProjectImage, setUploadingProjectImage] = useState(false);
   const [projectImageError, setProjectImageError] = useState("");
+  const [deleteConfirmation, setDeleteConfirmation] = useState<{
+    tab: DeletableTab;
+    index: number;
+    category: string;
+    itemName: string;
+  } | null>(null);
   const projectImageInputRef = useRef<HTMLInputElement>(null);
 
   // Modal / Form state for item editing
@@ -430,7 +437,42 @@ export function AdminDashboard({ initialData, user }: AdminDashboardProps) {
 
   // Delete item helper
   const handleDeleteItem = (tab: TabType, index: number) => {
-    if (!confirm("Tem certeza que deseja excluir este item?")) return;
+    if (tab === "profile") return;
+
+    const category: Record<DeletableTab, string> = {
+      skills: "habilidade",
+      strengths: "potencialidade",
+      languages: "idioma",
+      tools: "ferramenta",
+      projects: "projeto",
+      experiences: "empresa",
+      recommendations: "recomendação",
+      socials: "rede social",
+    };
+    let itemName: string | undefined;
+    if (tab === "skills") itemName = data.skills[index]?.name;
+    else if (tab === "strengths") itemName = data.strengths[index]?.title;
+    else if (tab === "languages") itemName = data.languages[index]?.name;
+    else if (tab === "tools") itemName = data.tools[index]?.name;
+    else if (tab === "projects") itemName = data.projects[index]?.title;
+    else if (tab === "experiences") itemName = data.experiences[index]?.company;
+    else if (tab === "recommendations") {
+      itemName = data.recommendations[index]?.author;
+    } else if (tab === "socials") {
+      itemName = data.socials[index]?.platform;
+    }
+
+    setDeleteConfirmation({
+      tab,
+      index,
+      category: category[tab],
+      itemName: itemName || "este item",
+    });
+  };
+
+  const confirmDeleteItem = () => {
+    if (!deleteConfirmation) return;
+    const { tab, index } = deleteConfirmation;
     const removeAt = <T,>(items: T[]): T[] => items.filter((_, i) => i !== index);
     const updated: PortfolioData = { ...data };
 
@@ -444,6 +486,7 @@ export function AdminDashboard({ initialData, user }: AdminDashboardProps) {
     else if (tab === "socials") updated.socials = removeAt(updated.socials);
 
     setData(updated);
+    setDeleteConfirmation(null);
     handleSaveAll(updated);
   };
 
@@ -2299,6 +2342,52 @@ export function AdminDashboard({ initialData, user }: AdminDashboardProps) {
         onClose={() => setProfileModalOpen(false)}
         onSave={handleSaveProfile}
       />
+
+      {deleteConfirmation && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-item-title"
+          aria-describedby="delete-item-description"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-5 shadow-2xl">
+            <div className="mb-4 flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/10 text-red-400">
+                <AlertCircle className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 id="delete-item-title" className="text-lg font-semibold text-white">
+                  Eliminar {deleteConfirmation.category}?
+                </h2>
+                <p id="delete-item-description" className="mt-1 text-sm text-zinc-400">
+                  Confirma a exclusão de “{deleteConfirmation.itemName}”. Esta ação
+                  não pode ser desfeita.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmation(null)}
+                disabled={saving}
+                className="rounded-xl bg-zinc-800 px-4 py-2 text-sm font-medium text-zinc-300 transition-colors hover:bg-zinc-700 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteItem}
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-500 disabled:opacity-50"
+              >
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                Eliminar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
